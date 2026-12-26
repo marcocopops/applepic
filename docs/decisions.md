@@ -167,3 +167,8 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - Decision: the real arm is an **SO-101** (LeRobot, open source, 3D printed). The grasp skill is learned by reinforcement learning in **Isaac Lab 3.0 with Newton (MJWarp solver), kit-less** (no Isaac Sim application), starting from NVIDIA's `IsaacLabTutorial`. The policy is exported to ONNX and run in Gazebo, later on the robot, through a ROS 2 action. Supersedes the arm part of D21 (MoveIt 2, custom arm); the rest of D21 stands, except that done now means M25.
 - Perception: HSV stays the baseline. A learned detector is allowed only with a permissive license (MIT, Apache-2.0, BSD) for code and weights.
 - Rejected: MoveIt 2 and the invented arm (no matching hardware); Ultralytics YOLO (AGPL-3.0, not compatible with an Apache-2.0 commercial product); the Isaac Sim application.
+
+## D23 — Validation on a series of runs (M10)
+- Context: e2e runs are not deterministic, so one run proves nothing; `check_demo.sh` passed after the first pick.
+- Decision: `scripts/e2e_series.sh` runs `e2e_mission.sh` in sequence and aggregates with the pure module `applepic_mission/series.py`. PASS if every run passes its own checks and the median ratio is at least 90 % (`MIN_MEDIAN`). A run without metrics counts as 0 apples. `check_demo.sh` now requires `unloaded >= 1`; its 240 s timeout is unchanged.
+- Rejected: runs in parallel (they share the GPU and CPU, which changes the real-time factor and the timing being scored); dropping crashed runs (hides failures).

@@ -36,6 +36,9 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   scenario (1 loop, RTF 3 by default, ~5 min), PASS/FAIL, metrics in `artifacts/e2e_metrics.json` (including final poses of
   apples left on the ground), plot `artifacts/e2e_trajectory.png`; with a seed, world regenerated in `artifacts/orchard_seed<n>.sdf`.
   Diagnosis: `grep -E "gave up|left tree" artifacts/e2e.log`
+- `scripts/e2e_series.sh <config> <seed[,seed...]|default> <runs>`: several e2e runs in sequence (~5 min each), median / minimum in
+  `artifacts/series.json`, per-run files in `artifacts/series/` (cleared at each start). Env: `MIN_MEDIAN`, `MIN_RATIO`,
+  `SIM_LIMIT`, `RTF`, `LOCALIZATION`...
 - gz-transport Python: `GzNode.request` holds the GIL while waiting (freezes the whole node) → for a gz service,
   run `gz service` as a subprocess (see `gripper.py`)
 - GPS localization: `make e2e|demo LOCALIZATION=gps [GPS_NOISE=0.02 GPS_BIAS=0.0]`, or
@@ -49,8 +52,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - `scripts/log_bumps.py [--output f]` next to a sim: what the bumper touches, where around the chassis (truth, diagnosis).
 - `make demo [DEMO_RTF=2]` / `ros2 launch applepic_bringup demo.launch.py [rtf:=2 rviz:=false headless:=true]`:
   M8 demo (Gazebo GUI + RViz, `mission_viz` node: `/mission_viz/markers|path`)
-- `scripts/check_demo.sh [timeout rtf]`: headless demo without RViz, checks markers/HUD/trajectory.
-  **Today it stops after ~14 simulated seconds: it proves little until M10.**
+- `scripts/check_demo.sh [timeout rtf]`: headless demo without RViz, checks markers/HUD/trajectory and waits for the first
+  unload at the depot (~130 s wall at RTF 2); FAIL if nothing is unloaded before the timeout (240 s wall).
 - README visuals, headless (no Xvfb/ImageMagick/ffmpeg here): `scripts/record_media.py` runs the mission with extra gz
   cameras (overview, depot, chase camera following the robot) into `artifacts/media_raw/` (~8 min wall), then
   `scripts/make_media.py --gif-start 2 --gif-end 178 --gif-step 1.5` writes `docs/media/demo.gif` and the stills.
@@ -73,6 +76,7 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - `src/applepic_mission`: `basket.py`, `picking.py`, `apple_tracker.py` (detection fusion), `approach.py` (gripper → point), nodes `gripper`
   (magic picking: `/basket/count|full|picked|picked_point`, srv `/basket/unload`), `apple_picker` (M5 demo), `coverage.py` (camera ground
   footprint + per-tree coverage grid), `mission.py` (pure state machine) and `mission` node (`/mission/state|status|stats`),
+  `metrics.py` (one e2e run) and `series.py` (several runs) scoring,
   `viz.py` + `mission_viz` node (demo RViz markers)
 - `src/applepic_bringup`: top-level launch files
 - `learning/` (created by M14): Isaac Lab 3.0 project (Newton, kit-less: no Isaac Sim application) for the grasping skill.

@@ -2,15 +2,16 @@
 
 Keep this file under 40 lines. Older entries go to the "Done" section of `docs/roadmap.md`.
 
-## State (2026-11-01, project re-scoping, interactive session)
-- Measured on `99b9b9a`: `make test` 163 tests, 0 failures. Default orchard, ground truth: 29/29 PASS twice (722 s, 721 s).
-  Coarse GPS, orchard seed 7 (first test): 31/31 PASS, 1000 s. Coarse GPS + obstacles, noise seed 0: 26/29 PASS, 949 s.
-- `scripts/check_demo.sh` passes but only covers ~14 simulated seconds. The GUI demo was not checked.
-- The robot has no arm: picking is magic, based on ground truth (D7). Wheels go through apples (D19).
-- Full analysis: `docs/ai-workflow/audit.md`. Known unexplained issues: `docs/ai-workflow/blockers.md`.
+## State (2026-12-27)
+- M10 done. The robot still has no arm: picking is magic, based on ground truth (D7). Wheels go through apples (D19).
+- The GUI demo was not checked. Audit: `docs/ai-workflow/audit.md`. Unexplained issues: `docs/ai-workflow/blockers.md`.
 
-## Done in this session
-- Roadmap rewritten in `KICKOFF.md` (M10 to M23, since replaced by D22), repo moved to English, `run_applepic.sh` fixed.
+## Last milestone: M10 — Validation series (2026-12-27)
+- `scripts/e2e_series.sh <config> <seeds> <runs>` + pure module `applepic_mission/series.py` (D23). `make test`: 168 tests, 0 failures.
+- Default orchard, 3 runs, ground truth: 29/29, 29/29, 29/29 (722.3, 722.1, 722.2 s simulated), median 29/29, PASS.
+- `check_demo.sh`: PASS after the first unload (10 apples, 235 s simulated, 132 s wall at RTF 2);
+  FAIL with a 50 s timeout (4 picked, 0 unloaded).
+- Seen on this machine: `uv`, `git-lfs` installed, 38 GB of free disk. The install prerequisites of M14 are met.
 
 ## Human decisions
 - 2026-12-26 (D22): SO-101 arm, grasp skill learned in Isaac Lab 3.0 (Newton, kit-less), ONNX policy behind a ROS 2 action;
@@ -22,5 +23,5 @@ Keep this file under 40 lines. Older entries go to the "Done" section of `docs/r
   README rewritten with visuals rendered headless (`scripts/record_media.py`, `make_media.py`), CI for build + unit tests.
   gitleaks on the full history: no leak. Measured: 29/29 (719 s, 725 s), hard orchard 29/29 (739 s), coarse GPS 28/29 (889 s).
 
-## Next milestone: M10 — Validation series
-See `docs/ai-workflow/KICKOFF.md`. M10 to M13 need no installation. M14 and M20 need `docs/ai-workflow/human-actions.md`.
+## Next milestone: M11 — Orchard config passed to every node
+See `docs/ai-workflow/KICKOFF.md`. M11 to M13 need no installation. M20 needs `docs/ai-workflow/human-actions.md`.

@@ -31,10 +31,13 @@ Audit in [`ai-workflow/audit.md`](ai-workflow/audit.md). Roadmap rewritten aroun
 ### Second re-scoping (2026-12-26)
 SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a custom arm (M10 to M25), decision D22.
 
+### Foundations (from 2026-12-27)
+- **M10 Validation series:** `scripts/e2e_series.sh`, median and minimum over several runs (D23); default orchard 29/29 three times, 722 s. `check_demo.sh` waits for the first unload.
+
 ## Next
 
 ### Foundations
-- [ ] **M10** Validation series: several e2e runs per scenario, median score; `check_demo.sh` waits for a first unload.
+- [x] **M10** Validation series: several e2e runs per scenario, median score; `check_demo.sh` waits for a first unload.
 - [ ] **M11** Orchard config passed to every node (latent bug: some nodes always read the default orchard).
 - [ ] **M12** Remove superseded code (`apple_picker`, `waypoint_follower` and their scripts).
 - [ ] **M13** Split `mission.py` (667 lines) before the arm goes in.

@@ -1,7 +1,7 @@
 # Blockers and unexplained issues
 
 ## Waiting for the human
-- M14 needs 25 GB of free disk, `uv` and `git lfs`; M20 to M22 need an apt install. See `docs/ai-workflow/human-actions.md`.
+- M20 to M22 need an apt install (M14: `uv`, `git lfs` and 38 GB of free disk seen on 2026-12-27). See `docs/ai-workflow/human-actions.md`.
 
 ## Unexplained, not being worked on
 - **Silent GUI demo start** (session 14): 1 GUI launch out of 9 had no mission transition for 90 s. Not reproduced in 6 cold
