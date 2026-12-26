@@ -135,10 +135,11 @@ and 3 pick attempts were given up.
 
 **Next** (each step has a criterion checked headless, see [`docs/roadmap.md`](docs/roadmap.md))
 1. Clean-up and validation series (several runs per scenario, median score).
-2. A **real articulated arm with a two-finger gripper, driven by MoveIt 2**. An apple is attached only when both fingers touch it, and picking uses the camera estimate instead of the ground truth.
-3. Demo video, then perception measured on scenes with traps (red objects, leaves, three lightings).
-4. Validation of the simulated proof of concept: 3 orchards x 3 runs, at least 90 % of apples deposited.
-5. A **physical prototype**, targeted for summer 2027.
+2. A **grasping skill for an SO-101 arm, learned by reinforcement learning** in Isaac Lab 3.0 (Newton physics) and exported to ONNX.
+3. That arm and skill **in the Gazebo robot through a ROS 2 action**, picking from the camera estimate instead of the ground truth.
+4. Perception measured on scenes with traps (red objects, leaves, three lightings), HSV compared with a small learned detector.
+5. Validation of the simulated proof of concept: 3 orchards x 3 runs, at least 90 % of apples deposited.
+6. A **physical prototype**, targeted for summer 2027.
 
 ## How it was built
 

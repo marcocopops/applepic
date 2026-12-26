@@ -25,7 +25,8 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 | D18 | Obstacles | Unknown obstacles remembered on contact |
 | D19 | Physics | Wheels and caster do not collide with apples |
 | D20 | Obstacles | A* around bump points, unreachable tree put off |
-| D21 | Scope | Real arm + gripper through MoveIt 2; navigation frozen |
+| D21 | Scope | Real arm + gripper through MoveIt 2 (arm part superseded by D22); navigation frozen |
+| D22 | Scope | SO-101 arm, grasp skill learned in Isaac Lab 3.0, run in Gazebo through a ROS 2 action; no MoveIt |
 
 ## D1 — Native environment rather than Docker (session 1)
 - Context: Docker works without sudo, but ROS 2 Jazzy + gz Harmonic + ros_gz are already installed natively; only ~13 GB of disk is free; Docker has no NVIDIA runtime, so camera rendering in a container would be software (slow, fragile). Native headless GPU rendering works (verified).
@@ -160,3 +161,9 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - Decision: real arm and two-finger gripper through MoveIt 2, apple attached on contact of both fingers (replaces D7 at M20). Priorities: arm, demo, then perception. HSV kept and measured on scenes with traps. Done means M23. Navigation frozen. Repo in English, Apache-2.0.
 - Decided by the audit session: a custom arm with at least 4 joints rather than an imported model (it must fit the chassis and reach the ground, and needs no download); `KICKOFF.md` and `run_applepic.sh` stay public (no secrets, they show how the project was built).
 - Rejected: friction-only grasping (long, unstable contact tuning on a sphere); YOLO (torch, 13 GB of free disk, several sessions, not needed before HSV is measured); Nav2.
+
+## D22 — Arm and learning re-scoping (2026-12-26, human decisions)
+- Context: a physical prototype is targeted for summer 2027, so what is simulated must match hardware that will really be built. Hardware limits: laptop RTX 5070 with 8 GB of VRAM, power-capped, for training; CPU inference on a Raspberry Pi 5 class board on the robot.
+- Decision: the real arm is an **SO-101** (LeRobot, open source, 3D printed). The grasp skill is learned by reinforcement learning in **Isaac Lab 3.0 with Newton (MJWarp solver), kit-less** (no Isaac Sim application), starting from NVIDIA's `IsaacLabTutorial`. The policy is exported to ONNX and run in Gazebo, later on the robot, through a ROS 2 action. Supersedes the arm part of D21 (MoveIt 2, custom arm); the rest of D21 stands, except that done now means M25.
+- Perception: HSV stays the baseline. A learned detector is allowed only with a permissive license (MIT, Apache-2.0, BSD) for code and weights.
+- Rejected: MoveIt 2 and the invented arm (no matching hardware); Ultralytics YOLO (AGPL-3.0, not compatible with an Apache-2.0 commercial product); the Isaac Sim application.

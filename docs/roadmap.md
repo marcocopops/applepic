@@ -1,7 +1,7 @@
 # Roadmap
 
 What is done and what comes next. Each milestone has a criterion checked headless; the full criteria are in
-[`ai-workflow/KICKOFF.md`](ai-workflow/KICKOFF.md). Design decisions D1 to D21 are in [`decisions.md`](decisions.md).
+[`ai-workflow/KICKOFF.md`](ai-workflow/KICKOFF.md). Design decisions D1 to D22 are in [`decisions.md`](decisions.md).
 
 ## Done
 
@@ -28,6 +28,9 @@ What is done and what comes next. Each milestone has a criterion checked headles
 ### Re-scoping (2026-11-01)
 Audit in [`ai-workflow/audit.md`](ai-workflow/audit.md). Roadmap rewritten around a real arm and gripper (M10 to M23), decision D21.
 
+### Second re-scoping (2026-12-26)
+SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a custom arm (M10 to M25), decision D22.
+
 ## Next
 
 ### Foundations
@@ -36,21 +39,29 @@ Audit in [`ai-workflow/audit.md`](ai-workflow/audit.md). Roadmap rewritten aroun
 - [ ] **M12** Remove superseded code (`apple_picker`, `waypoint_follower` and their scripts).
 - [ ] **M13** Split `mission.py` (667 lines) before the arm goes in.
 
-### Arm and gripper (MoveIt 2)
-- [ ] **M14** Dependency check for MoveIt, ros2_control and gz_ros2_control.
-- [ ] **M15** Arm with at least 4 joints and two fingers in the URDF, reach checked by forward kinematics.
-- [ ] **M16** Joint control through gz_ros2_control.
-- [ ] **M17** MoveIt config, `move_group` headless, top-down poses planned and executed.
-- [ ] **M18** Apple attached only when both fingers touch it, released over the basket.
-- [ ] **M19** One pick driven by the camera estimate only (no ground truth).
-- [ ] **M20** Arm in the mission; the magic gripper is removed.
+### Learned grasping skill (Isaac Lab 3.0, Newton, in `learning/`)
+- [ ] **M14** Learning environment: `uv` project, GPU check, NVIDIA's SO-101 tutorial task trained within 8 GB of VRAM.
+- [ ] **M15** Policy exported to ONNX, same actions as torch, CPU inference under 5 ms.
+- [ ] **M16** Payload and reach study of the SO-101 on the chassis with a 250 g apple: GO or NO-GO.
+- [ ] **M17** Apple pick task, state-based: at least 90 % success in Isaac Lab.
+- [ ] **M18** Policy robust to perception and hardware error: at least 85 % success with all perturbations.
+- [ ] **M19** Wrist-camera student (optional): at least 75 % success.
 
-### Demo and perception
-- [ ] **M21** Demo video and GIF rendered headless.
-- [ ] **M22** Perception measured on scenes with traps (red non-apple objects, leaves, three lightings).
+### Sim-to-sim in Gazebo
+- [ ] **M20** SO-101 on the Gazebo robot, joints driven through gz_ros2_control.
+- [ ] **M21** Policy as a ROS 2 action `/pick`, apple attached only when both fingers touch it: at least 8 of 10 in the basket.
+- [ ] **M22** Arm in the mission; the magic gripper and its use of ground truth are removed.
+
+### Perception
+- [ ] **M23** Auto-labelled dataset (at least 3000 images) and trap scenes (red non-apple objects, leaves, three lightings).
+- [ ] **M24** Learned detector with a permissive license compared with HSV; used only if it is better on the trap scenes.
 
 ### End of the simulated POC
-- [ ] **M23** Validation: 3 orchards x 3 runs with the arm, median at least 90 % of apples deposited.
+- [ ] **M25** Validation: 3 orchards x 3 runs with the learned arm skill, median at least 90 % of apples deposited.
 
 ## After the POC
-A physical prototype on a robot-mower-style base, targeted for summer 2027.
+Physical prototype targeted for summer 2027, driven by the human:
+- **H1** Print and assemble an SO-101 follower arm; check it lifts a 250 g apple.
+- **H2** Run the ONNX policy on the real arm on a bench, with real apples and a simple wrist camera.
+- **H3** Fine-tune on the real arm with LeRobot HIL-SERL, driven with a gamepad.
+- **H4** Mount the arm on the physical base, with a Raspberry Pi 5 class computer.

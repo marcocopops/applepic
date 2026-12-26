@@ -37,7 +37,7 @@ flowchart LR
 | `localizer` | `applepic_navigation` | One pose contract for every node: `/localization/odom` + TF. `truth` mode republishes the ground truth; `gps` mode runs a 3-state EKF on `map → odom` fed by GPS, wheel odometry, gyro and trunks seen by the camera. |
 | `gps_noise` | `applepic_navigation` | Adds seeded white noise and a wandering bias to the perfect gz GPS fix (`gps` mode only). |
 | `mission` | `applepic_mission` | Adapter around the `Mission` state machine: fuses detections into tracks, plans paths, sends `/cmd_vel`, calls the unload service. |
-| `gripper` | `applepic_mission` | **Simulated "magic" picking**: an apple within 7 cm of the gripper point is removed from gz and counted in the basket. Uses ground truth; replaced by a real arm at M20. |
+| `gripper` | `applepic_mission` | **Simulated "magic" picking**: an apple within 7 cm of the gripper point is removed from gz and counted in the basket. Uses ground truth; replaced by an SO-101 arm at M22. |
 | `mission_viz` | `applepic_mission` | RViz markers for the demo: trees, search circles, depot, robot path, mission state and basket count. |
 
 Supporting pure modules: `detector.py`, `trunk.py`, `projection.py` (perception); `controller.py`, `route.py`
