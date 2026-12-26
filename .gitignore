@@ -18,6 +18,12 @@ __pycache__/
 .coverage*
 .venv/
 
+# Learning project (Isaac Lab): clones, training outputs, checkpoints
+learning/third_party/
+learning/logs/
+learning/.venv/
+*.pt
+
 # Recordings and datasets (too large to commit)
 *.db3
 *.mcap
