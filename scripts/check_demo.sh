@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # M8 check: demo launch in headless mode without RViz (sim + mission + mission_viz).
-# Validates the RViz-facing topics (orchard markers, HUD, trajectory) while the mission runs.
-# Usage: [LOCALIZATION=truth|gps] scripts/check_demo.sh [timeout [rtf]]
+# Validates the RViz-facing topics (orchard markers, HUD, trajectory) while the mission runs,
+# until the first basket is unloaded at the depot; FAIL if no apple is unloaded before the timeout
+# (wall seconds, ~130 s needed at RTF 2).
+# Usage: [LOCALIZATION=truth|gps] [DEMO_LOG=file] scripts/check_demo.sh [timeout [rtf]]
 set -o pipefail
 cd "$(dirname "$0")/.."
 source /opt/ros/jazzy/setup.bash && source install/setup.bash
 TIMEOUT=${1:-240}; RTF=${2:-2}
 mkdir -p artifacts
-LOG=artifacts/check_demo.log
+LOG=${DEMO_LOG:-artifacts/check_demo.log}
 # Job control: the launch gets its own process group, stopped by PGID (never by name).
 set -m
 ros2 launch applepic_bringup demo.launch.py headless:=true rviz:=false rtf:="$RTF" \

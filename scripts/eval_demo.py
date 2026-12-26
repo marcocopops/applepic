@@ -2,7 +2,8 @@
 """M8 check: waits for the demo visualisation topics and validates their content.
 
 Passes once /mission_viz/markers holds the full orchard scene plus the HUD, /mission_viz/path has
-grown to --min-path points and /mission/stats reports at least --min-picked apples.
+grown to --min-path points and /mission/stats reports at least --min-unloaded apples unloaded at
+the depot (first basket: about 235 simulated seconds). Fails if that does not happen in --timeout.
 """
 import argparse
 import json
@@ -52,7 +53,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--trees', type=int, default=6)
     ap.add_argument('--min-path', type=int, default=20)
-    ap.add_argument('--min-picked', type=int, default=1)
+    ap.add_argument('--min-unloaded', type=int, default=1)
     ap.add_argument('--timeout', type=float, default=240.0)
     args = ap.parse_args()
 
@@ -68,13 +69,13 @@ def main():
             continue
         counts, _ = summarize(node.markers)
         if (counts == expected and node.path_len >= args.min_path
-                and node.stats.get('picked', 0) >= args.min_picked):
+                and node.stats.get('unloaded', 0) >= args.min_unloaded):
             ok = True
             break
     counts, hud = summarize(node.markers) if node.markers else ({}, None)
     print(f'markers per namespace: {counts} (expected {expected})')
     print(f'path points: {node.path_len} (min {args.min_path})')
-    print(f'mission stats: {node.stats}')
+    print(f'mission stats: {node.stats} (min unloaded {args.min_unloaded})')
     print('HUD:\n  ' + (hud or '<none>').replace('\n', '\n  '))
     print('PASS' if ok else 'FAIL')
     node.destroy_node()
