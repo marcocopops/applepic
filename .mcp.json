@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "nvidia-isaac-docs": {
+      "type": "http",
+      "url": "https://docs.nvidia.com/isaac-os/_mcp/server"
+    }
+  }
+}

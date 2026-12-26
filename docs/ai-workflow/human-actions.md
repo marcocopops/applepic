@@ -7,7 +7,9 @@
 sudo apt install git-lfs && git lfs install
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
-- Train with the laptop plugged in: the GPU limit is lower on battery.
+- Approve the NVIDIA docs MCP server (`.mcp.json`): run `claude` once in the repo and accept `nvidia-isaac-docs`.
+- Train with the laptop plugged in and the `performance` profile (`powerprofilesctl set performance`). On battery and `balanced`,
+  the GPU limit was 42 W (default 55 W, maximum 115 W) on 2026-12-27.
 
 ## From M20 (arm in Gazebo)
 Sessions cannot use `sudo`.
