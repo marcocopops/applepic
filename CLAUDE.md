@@ -1,7 +1,7 @@
 # ApplePic — context for Claude sessions
 
 Simulated proof of concept of an apple-picking robot (differential base ~60x45 cm, camera, basket,
-"magic" gripper until M20 replaces it with a MoveIt arm and a real two-finger gripper).
+"magic" gripper until M22 replaces it with an SO-101 arm running a grasping skill learned in Isaac Lab, see D22).
 Roadmap and full instructions: `docs/ai-workflow/KICKOFF.md`. Memory between sessions: `docs/ai-workflow/progress.md`
 (state + next milestone), `docs/ai-workflow/blockers.md`, `docs/decisions.md`, `docs/roadmap.md` (done / next), git log.
 Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md`.
@@ -9,7 +9,7 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 ## Environment
 - Ubuntu 24.04, ROS 2 **Jazzy** + **gz Harmonic (gz sim 8)** installed natively in `/opt/ros/jazzy`.
 - Native workflow by default (optional Docker, never verified: `make docker-image`, then `USE_DOCKER=1 make ...`).
-- NVIDIA GPU available: headless camera rendering (`gz sim -s --headless-rendering`) works.
+- NVIDIA GPU available (RTX 5070 Laptop, 8 GB VRAM, power-capped): headless camera rendering (`gz sim -s --headless-rendering`) works.
 - Robot topics: `/cmd_vel`, `/odom` (ground truth, world frame), `/wheel_odom`, `/tf`, `/joint_states`,
   `/camera/image_raw`, `/camera/camera_info`, `/clock`, `/imu`, `/gps/raw` (perfect fix), `/gps/fix` (noisy, gps mode).
 - Bumper: `/bumper` (gz contacts of chassis + strip; `<topic>` goes INSIDE `<contact>`, the Contact plugin in the world).
@@ -18,8 +18,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - Pose for all nodes: `/localization/odom` (`map` frame) + TF `map → odom → base_footprint`, published by
   `localizer` (`localization:=truth`: truth + identity; `gps`: EKF on GPS + wheels + gyro).
   Only the magic gripper reads `/odom` (ground truth).
-- Not installed: MoveIt planners and config tools, ros2_controllers, gz_ros2_control (see `docs/ai-workflow/human-actions.md`, needed from M14);
-  Nav2 and robot_localization (out of scope).
+- Not installed: gz_ros2_control and ros2_controllers (see `docs/ai-workflow/human-actions.md`, needed from M20);
+  Isaac Lab (installed by M14 in `learning/`); MoveIt, Nav2 and robot_localization (out of scope).
 
 ## Commands
 - `make build`: `colcon build --symlink-install`
@@ -75,9 +75,13 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   footprint + per-tree coverage grid), `mission.py` (pure state machine) and `mission` node (`/mission/state|status|stats`),
   `viz.py` + `mission_viz` node (demo RViz markers)
 - `src/applepic_bringup`: top-level launch files
+- `learning/` (created by M14): Isaac Lab 3.0 project (Newton, kit-less: no Isaac Sim application) for the grasping skill.
+  `uv`, Python 3.12, separate from the ROS workspace (`COLCON_IGNORE`). `third_party/`, `logs/`, `.venv/` and `*.pt` are
+  ignored by git; only ONNX policies under 10 MB (`policies/`) and reports (`reports/`) are committed.
+  Never write Isaac Lab code from memory: read the pinned version first.
 - `docs/`: `architecture.md`, `decisions.md`, `roadmap.md`, `media/` (README images); `docs/ai-workflow/`: autonomous-loop
   files (KICKOFF, runner, progress, blockers, human actions, audit)
-All packages are `ament_python`. Pure logic (no rclpy) lives in separate modules testable by pytest with no ROS running.
+All ROS packages are `ament_python`. Pure logic (no rclpy) lives in separate modules testable by pytest with no ROS running.
 
 ## Conventions
 - Everything in the repo is in English: code, names, comments, docs, README, commits.

@@ -1,18 +1,22 @@
 # Human actions
 
-## Required for M14 onward (arm)
-Sessions cannot use `sudo`. Simulated with `apt-get install -s`: 61 new packages for the first three names, with no removals.
+## Before M14 (learning environment)
+- At least **25 GB of free disk** (22 GB free on 2026-12-27): free some space, then check with `df -h .`. Under 25 GB, sessions do not install.
+- `uv` and `git lfs` are missing (Python 3.12 is there):
 ```bash
-sudo apt install --no-install-recommends ros-jazzy-moveit ros-jazzy-gz-ros2-control ros-jazzy-ros2-controllers
+sudo apt install git-lfs && git lfs install
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
-About 13 GB of disk was free on 2026-11-01. Then start the loop:
+- Train with the laptop plugged in: the GPU limit is lower on battery.
+
+## From M20 (arm in Gazebo)
+Sessions cannot use `sudo`.
 ```bash
-rm STOP
-docs/ai-workflow/run_applepic.sh 23:30
+sudo apt install ros-jazzy-gz-ros2-control ros-jazzy-ros2-controllers
 ```
 
 ## Publishing (when you decide to)
 Create the GitHub repo and push yourself; sessions never do.
 
-## After M21
+## After M22
 Run `make demo` once on the machine with a screen and check the windows open and the arm picks apples.
