@@ -1,0 +1,51 @@
+# ApplePic learning project
+
+Trains the grasping skill of the SO-101 arm in Isaac Lab 3.1 (Newton physics, no Isaac Sim application). It is a `uv` project separate
+from the ROS workspace. For now it runs NVIDIA's vial tutorial, unchanged; the apple task comes with M17.
+
+Run everything from `learning/`. **Keep `env -u PYTHONPATH`** in a shell where ROS is sourced: ROS Python paths otherwise leak in.
+
+## Set up
+Needs `uv`, `git lfs`, an NVIDIA driver for CUDA 13 and about 25 GB of free disk.
+```bash
+./scripts/setup_third_party.sh   # tutorial at a pinned commit, SO-101 assets, start poses
+uv sync --locked
+env -u PYTHONPATH .venv/bin/python scripts/check_env.py   # must end with PASS
+```
+If `nvidia-smi` fails after a kernel update, the NVIDIA module for the new kernel is missing:
+`sudo apt install linux-modules-nvidia-595-open-generic-hwe-24.04`, then reboot.
+
+## Train
+```bash
+# Pipeline check: 3 iterations, about 2 min the first time (GPU kernels are compiled)
+env -u PYTHONPATH .venv/bin/isaaclab train --rl_library rsl_rl --task IsaacTutorial-Place-Vial-SO101 \
+  --num_envs 64 --max_iterations 3 --run_name smoke --visualizer none presets=newton_mjwarp
+
+# Full training: 800 iterations, 32 min, 1.8 GB of VRAM
+env -u PYTHONPATH timeout 90m .venv/bin/isaaclab train --rl_library rsl_rl --task IsaacTutorial-Place-Vial-SO101 \
+  --num_envs 4096 --seed 42 --run_name m14 --visualizer none presets=newton_mjwarp
+```
+Checkpoints go to `logs/rsl_rl/so101_vial_state/<date>_<run_name>/`. Curves:
+`env -u PYTHONPATH .venv/bin/tensorboard --logdir logs/rsl_rl/so101_vial_state`. Follow `Episode_Termination/success`, not
+`Metrics/success_rate` (see `reports/m14_environment.md`).
+
+## Watch, evaluate, export
+```bash
+CK=$(ls -d $PWD/logs/rsl_rl/so101_vial_state/*_m14)/model_799.pt
+
+# Watch four arms at real speed (Ctrl+C to stop)
+env -u PYTHONPATH .venv/bin/isaaclab play --rl_library rsl_rl --task IsaacTutorial-Place-Vial-SO101 --num_envs 4 \
+  --checkpoint "$CK" --visualizer newton_gl --real-time presets=newton_mjwarp
+
+# Success rate over 1024 episodes from the home pose (line SO101_EVAL_RESULT)
+env -u PYTHONPATH .venv/bin/isaaclab play --rl_library rsl_rl --task IsaacTutorial-Place-Vial-SO101 --num_envs 1024 \
+  --checkpoint "$CK" --visualizer none \
+  --external_callback isaaclab_tutorial.utils.evaluation.install_episode_counter presets=newton_mjwarp
+
+# Export to ONNX and compare with torch
+env -u PYTHONPATH .venv/bin/python scripts/check_onnx.py --checkpoint "$CK"
+```
+`isaaclab play` always exports the policy to `exported/` next to the checkpoint. The ONNX model is two files (`policy.onnx` and
+`policy.onnx.data`), and its actions must be clipped to [-1, 1]. Do not pass `--deterministic` (it breaks this scene).
+
+Results: [`reports/`](reports/).

@@ -22,6 +22,7 @@ __pycache__/
 learning/third_party/
 learning/logs/
 learning/.venv/
+learning/imgui.ini
 *.pt
 
 # Recordings and datasets (too large to commit)
