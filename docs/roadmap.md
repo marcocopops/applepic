@@ -37,6 +37,10 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 - **M12 Clean-up:** superseded picker, waypoint follower and their tooling removed; Docker kept, build and unit tests verified in the image (D25); default orchard 29/29, 721 s.
 - **M13 Split of `mission.py`:** 667 to 399 lines, parts in pure modules (D26); same commands as the old code on 276,702 simulated steps; default orchard 29/29 three times, 725 s.
 
+### Learned grasping skill (from 2026-12-27)
+- **M14 Learning environment:** `learning/` on Isaac Lab 3.1.0 (D27); NVIDIA's SO-101 vial task trained in 32 min within 1.8 GB of VRAM, 1020/1024 successes.
+- **M15 ONNX export:** same actions as torch within 2.1e-6, 0.010 ms per step on the laptop CPU.
+
 ## Next
 
 ### Foundations
@@ -45,9 +49,9 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 - [x] **M12** Remove superseded code (`apple_picker`, `waypoint_follower` and their scripts).
 - [x] **M13** Split `mission.py` (667 lines) before the arm goes in.
 
-### Learned grasping skill (Isaac Lab 3.0, Newton, in `learning/`)
-- [ ] **M14** Learning environment: `uv` project, GPU check, NVIDIA's SO-101 tutorial task trained within 8 GB of VRAM.
-- [ ] **M15** Policy exported to ONNX, same actions as torch, CPU inference under 5 ms.
+### Learned grasping skill (Isaac Lab 3.1, Newton, in `learning/`)
+- [x] **M14** Learning environment: `uv` project, GPU check, NVIDIA's SO-101 tutorial task trained within 8 GB of VRAM.
+- [x] **M15** Policy exported to ONNX, same actions as torch, CPU inference under 5 ms.
 - [ ] **M16** Payload and reach study of the SO-101 on the chassis with a 250 g apple: GO or NO-GO.
 - [ ] **M17** Apple pick task, state-based: at least 90 % success in Isaac Lab.
 - [ ] **M18** Policy robust to perception and hardware error: at least 85 % success with all perturbations.

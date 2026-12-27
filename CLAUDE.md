@@ -19,8 +19,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - Pose for all nodes: `/localization/odom` (`map` frame) + TF `map → odom → base_footprint`, published by
   `localizer` (`localization:=truth`: truth + identity; `gps`: EKF on GPS + wheels + gyro).
   Only the magic gripper reads `/odom` (ground truth).
-- Not installed: gz_ros2_control and ros2_controllers (see `docs/ai-workflow/human-actions.md`, needed from M20);
-  Isaac Lab (installed by M14 in `learning/`); MoveIt, Nav2 and robot_localization (out of scope).
+- gz_ros2_control and ros2_controllers are installed (needed from M20). Isaac Lab lives in `learning/.venv` only.
+  Not installed: MoveIt, Nav2 and robot_localization (out of scope).
 
 ## Commands
 - `make build`: `colcon build --symlink-install`
@@ -80,7 +80,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   `metrics.py` (one e2e run) and `series.py` (several runs) scoring,
   `viz.py` + `mission_viz` node (demo RViz markers)
 - `src/applepic_bringup`: top-level launch files
-- `learning/` (created by M14): Isaac Lab 3.0 project (Newton, kit-less: no Isaac Sim application) for the grasping skill.
+- `learning/`: Isaac Lab 3.1.0 project (D27; Newton, kit-less: no Isaac Sim application) for the grasping skill.
+  Commands in `learning/README.md`, always with `env -u PYTHONPATH` (ROS paths leak into the uv environment).
   `uv`, Python 3.12, separate from the ROS workspace (`COLCON_IGNORE`). `third_party/`, `logs/`, `.venv/` and `*.pt` are
   ignored by git; only ONNX policies under 10 MB (`policies/`) and reports (`reports/`) are committed.
   Never write Isaac Lab code from memory: read the pinned version first.

@@ -1,8 +1,7 @@
 # Blockers and unexplained issues
 
 ## Waiting for the human
-- M14 needs the NVIDIA driver module for kernel 7.0.0-56 and a reboot (2026-12-27).
-- M20 to M22 need an apt install (M14: `uv`, `git lfs` and 38 GB of free disk seen on 2026-12-27). See `docs/ai-workflow/human-actions.md`.
+- M16 is interactive (human gate in `KICKOFF.md`).
 
 ## Unexplained, not being worked on
 - **Silent GUI demo start** (session 14): 1 GUI launch out of 9 had no mission transition for 90 s. Not reproduced in 6 cold
