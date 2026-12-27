@@ -5,8 +5,7 @@ import pytest
 
 from applepic_navigation.controller import (
     ControllerParams, compute_command, wrap_angle, yaw_from_quaternion)
-from applepic_navigation.route import (
-    approach_points, build_route, load_orchard, plan_path, segment_clearance)
+from applepic_navigation.route import load_orchard, plan_path, segment_clearance
 
 CONFIG = os.path.join(
     os.path.dirname(__file__), '..', '..', 'applepic_gazebo', 'config', 'orchard.yaml')
@@ -22,9 +21,9 @@ def simulate(route, start=(0.0, 0.0, 0.0), dt=0.05, max_time=600.0, params=Contr
     x, y, yaw = start
     traj, reached, i, t = [(x, y)], [], 0, 0.0
     while i < len(route) and t < max_time:
-        v, w, ok = compute_command(x, y, yaw, route[i][0], route[i][1], params)
+        v, w, ok = compute_command(x, y, yaw, *route[i], params)
         if ok:
-            reached.append(route[i][2])
+            reached.append(route[i])
             i += 1
             continue
         x += v * math.cos(yaw) * dt
@@ -53,37 +52,25 @@ def test_drives_forward_and_stops_at_goal():
     assert compute_command(1.0, 0.05, 0, 1.0, 0.0) == (0.0, 0.0, True)
 
 
-def test_approach_points_distance(config):
-    trees = config['trees']
-    pts = approach_points(trees, 2.2)
-    for (tx, ty), p in zip(trees, pts):
-        assert math.dist((tx, ty), p) == pytest.approx(2.2)
-
-
-def test_route_order_and_clearance(config):
-    route = build_route(config)
-    labels = [lbl for _, _, lbl in route if lbl != 'via']
-    assert labels == [f'tree_{i}' for i in range(len(config['trees']))] + ['depot']
-    trees = [tuple(t) for t in config['trees']]
-    pts = [tuple(config['depot']['position'])] + [(x, y) for x, y, _ in route]
-    for a, b in zip(pts, pts[1:]):
-        assert segment_clearance(a, b, trees) >= 2.0 - 1e-6
-
-
 def test_detour_when_segment_crosses_trunk():
-    cfg = {'trees': [[5.0, 0.0], [10.0, 0.0]], 'depot': {'position': [0.0, 0.0]}}
-    route = build_route(cfg, approach_distance=2.2, clearance=2.0, start=(0.0, 0.0))
-    assert any(lbl == 'via' for _, _, lbl in route)
-    pts = [(0.0, 0.0)] + [(x, y) for x, y, _ in route]
+    trunks = [(5.0, 0.0), (10.0, 0.0)]
+    path = plan_path((0.0, 0.0), (7.5, 0.0), trunks, 2.0)
+    assert len(path) > 1 and path[-1] == (7.5, 0.0)
+    pts = [(0.0, 0.0)] + path
     for a, b in zip(pts, pts[1:]):
-        assert segment_clearance(a, b, [(5.0, 0.0), (10.0, 0.0)]) >= 2.0 - 1e-6
+        assert segment_clearance(a, b, trunks) >= 2.0 - 1e-6
 
 
 def test_unicycle_completes_loop_without_hitting_trees(config):
-    route = build_route(config)
-    traj, reached = simulate(route)
-    assert reached == [lbl for _, _, lbl in route]
     trees = [tuple(t) for t in config['trees']]
+    depot = tuple(config['depot']['position'])
+    # One stop 2.2 m below each tree, then the depot.
+    route, here = [], depot
+    for goal in [(x, y - 2.2) for x, y in trees] + [depot]:
+        route += plan_path(here, goal, trees, 2.0)
+        here = goal
+    traj, reached = simulate(route)
+    assert reached == route
     min_d = min(math.dist(p, t) for p in traj for t in trees)
     assert min_d > 1.8  # controller overshoot stays small
 

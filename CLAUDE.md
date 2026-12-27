@@ -27,11 +27,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - `make world`: regenerate the orchard SDF world from the YAML config
 - `make sim-headless`: run the headless sim for `SIM_SECONDS` (default 20)
 - `scripts/check_drive.sh [x y yaw]`: driving smoke test (cmd_vel → odom) + camera captures
-- `scripts/check_navigation.sh [timeout]`: full headless loop (waypoint_follower) + `artifacts/nav_trajectory.png`
 - `scripts/check_perception.sh [x y yaw name min]`: headless HSV detection compared to the manifest + `artifacts/perception_<name>.png`
 - `ros2 launch applepic_bringup perception.launch.py x:=2.6 y:=4.0`: sim + `apple_detector` (`/apples/detections`, `/apples/debug_image`)
-- `scripts/check_picking.sh [x y yaw min timeout capacity]`: headless picking (detector + gripper + apple_picker), cross-checks `/basket/*` and `gz model --list`
-- `ros2 launch applepic_bringup picking.launch.py x:=9.6 y:=9.5 yaw:=1.57 [capacity:=10]`: sim + detection + picking
 - `make e2e [E2E_SEED=n]` / `scripts/e2e_mission.sh [min_ratio sim_limit rtf capacity wall_timeout seed]`: M7 headless end-to-end
   scenario (1 loop, RTF 3 by default, ~5 min), PASS/FAIL, metrics in `artifacts/e2e_metrics.json` (including final poses of
   apples left on the ground), plot `artifacts/e2e_trajectory.png`; with a seed, world regenerated in `artifacts/orchard_seed<n>.sdf`.
@@ -60,7 +57,6 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   cameras (overview, depot, chase camera following the robot) into `artifacts/media_raw/` (~8 min wall), then
   `scripts/make_media.py --gif-start 2 --gif-end 178 --gif-step 1.5` writes `docs/media/demo.gif` and the stills.
 - `ros2 launch applepic_bringup mission.launch.py [headless:=false capacity:=10 loops:=1]`: sim + detection + mission
-- `ros2 launch applepic_bringup navigation.launch.py loops:=1 [headless:=false]`: sim + loop following
 - `scripts/capture_camera.py out.png`: save an image from `/camera/image_raw` (sim running)
 - Stop a sim running in the background: by PGID (`set -m` then `kill -INT -- -$PID`), never by pattern.
   `set -m` must run BEFORE the `... &` line (not inside the backgrounded chain), otherwise `$!` is not the PGID.
@@ -72,11 +68,11 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 ## Layout
 - `src/applepic_description`: robot URDF/xacro
 - `src/applepic_gazebo`: world generator (orchard), SDF worlds, ros_gz bridge
-- `src/applepic_navigation`: `controller.py` (point following), `route.py` (tree loop, A* around bump points), `waypoint_follower` node,
+- `src/applepic_navigation`: `controller.py` (point following), `route.py` (path around trunks, A* around bump points),
   `gps.py` (ENU ↔ geodetic, GPS error model), `localization.py` (map → odom EKF, dead reckoning, `map_shift`), `gps_noise` and `localizer` nodes
 - `src/applepic_perception`: `detector.py` (HSV), `trunk.py` (trunk foot), `projection.py` (pixel → ground), `apple_detector` node
 - `src/applepic_mission`: `basket.py`, `picking.py`, `apple_tracker.py` (detection fusion), `approach.py` (gripper → point), nodes `gripper`
-  (magic picking: `/basket/count|full|picked|picked_point`, srv `/basket/unload`), `apple_picker` (M5 demo), `coverage.py` (camera ground
+  (magic picking: `/basket/count|full|picked|picked_point`, srv `/basket/unload`), `coverage.py` (camera ground
   footprint + per-tree coverage grid), `mission.py` (pure state machine) and `mission` node (`/mission/state|status|stats`),
   `metrics.py` (one e2e run) and `series.py` (several runs) scoring,
   `viz.py` + `mission_viz` node (demo RViz markers)
