@@ -87,6 +87,17 @@ class AppleTracker:
     def mark_picked(self, track_id):
         self._set_state(track_id, 'picked')
 
+    def mark_picked_near(self, xy, gate):
+        """Retire the active track closest to xy, within `gate`; return its id or None."""
+        def dist(t):
+            return math.hypot(t.x - xy[0], t.y - xy[1])
+        cands = [t for t in self.tracks if t.state == 'active' and dist(t) <= gate]
+        if not cands:
+            return None
+        hit = min(cands, key=dist)
+        hit.state = 'picked'
+        return hit.id
+
     def mark_failed(self, track_id):
         self._set_state(track_id, 'failed')
 

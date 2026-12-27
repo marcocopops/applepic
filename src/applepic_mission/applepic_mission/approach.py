@@ -10,6 +10,7 @@ import math
 from dataclasses import dataclass
 
 from applepic_navigation.controller import wrap_angle
+from applepic_navigation.route import segment_clearance
 
 
 @dataclass
@@ -24,6 +25,12 @@ class ApproachParams:
     tolerance: float = 0.03        # m, gripper-to-target distance considered reached
     turn_clearance: float = 0.1    # m, beyond `offset`, needed to rotate in place toward a target
     backup_linear: float = 0.15    # m/s, backing away from a target too close to turn toward
+
+
+@dataclass
+class ClearanceParams:
+    trunk_path_clearance: float = 0.45  # m, base path to an apple vs trunk axis
+    trunk_stop_clearance: float = 0.5   # m, base stop point vs trunk axis (rotation in place)
 
 
 def _clip(v, limit):
@@ -58,3 +65,23 @@ def approach_command(x, y, yaw, tx, ty, params=ApproachParams()):
     speed = max(speed, params.min_linear)
     linear = math.copysign(speed, along) * math.cos(err)
     return linear, angular, False
+
+
+def approach_stop(xy, target, offset):
+    """Where the base stops when it drives straight from xy to put the gripper on `target`; None if
+    it already stands on the target."""
+    (x, y), (tx, ty) = xy, target
+    d = math.hypot(tx - x, ty - y)
+    if d < 1e-6:
+        return None
+    return tx - offset * (tx - x) / d, ty - offset * (ty - y) / d
+
+
+def approach_is_clear(xy, stop, trunk, obstacles, params):
+    """True if the straight move xy -> stop keeps the base off the trunk and the known obstacles.
+
+    `params` has the fields of ClearanceParams and BumpParams.
+    """
+    return (math.dist(stop, trunk) >= params.trunk_stop_clearance
+            and segment_clearance(xy, stop, [trunk]) >= params.trunk_path_clearance
+            and segment_clearance(xy, stop, obstacles) >= params.bump_pick_clearance)
