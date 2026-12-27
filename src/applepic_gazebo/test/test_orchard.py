@@ -129,3 +129,9 @@ def test_apples_only_collide_with_what_shares_their_mask(config):
     world = ET.fromstring(build_world_sdf(config))
     apple = next(m for m in world.find('world').findall('model') if m.get('name').startswith('apple_'))
     assert apple.find('.//collide_bitmask').text == '0x02'
+
+
+def test_moved_orchard_moves_every_tree_by_at_least_one_metre(config):
+    moved = load_config(os.path.join(os.path.dirname(CONFIG), 'orchard_moved.yaml'))
+    assert len(moved['trees']) == len(config['trees'])
+    assert all(math.dist(a, b) >= 1.0 for a in moved['trees'] for b in config['trees'])
