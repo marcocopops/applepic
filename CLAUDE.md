@@ -74,7 +74,9 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - `src/applepic_perception`: `detector.py` (HSV), `trunk.py` (trunk foot), `projection.py` (pixel → ground), `apple_detector` node
 - `src/applepic_mission`: `basket.py`, `picking.py`, `apple_tracker.py` (detection fusion), `approach.py` (gripper → point), nodes `gripper`
   (magic picking: `/basket/count|full|picked|picked_point`, srv `/basket/unload`), `coverage.py` (camera ground
-  footprint + per-tree coverage grid), `mission.py` (pure state machine) and `mission` node (`/mission/state|status|stats`),
+  footprint + per-tree coverage grid), `mission.py` (pure state machine, delegates to
+  `search_views.py` view selection, `bumps.py` escape + obstacles + put-off trees, `anchor.py`, `motion.py`; each part owns its
+  parameters, inherited by `MissionParams`) and `mission` node (`/mission/state|status|stats`),
   `metrics.py` (one e2e run) and `series.py` (several runs) scoring,
   `viz.py` + `mission_viz` node (demo RViz markers)
 - `src/applepic_bringup`: top-level launch files

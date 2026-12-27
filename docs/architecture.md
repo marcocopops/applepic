@@ -41,7 +41,8 @@ flowchart LR
 | `mission_viz` | `applepic_mission` | RViz markers for the demo: trees, search circles, depot, robot path, mission state and basket count. |
 
 Supporting pure modules: `detector.py`, `trunk.py`, `projection.py` (perception); `controller.py`, `route.py`
-(A* around remembered bump points), `localization.py`, `gps.py` (navigation); `mission.py`,
+(A* around remembered bump points), `localization.py`, `gps.py` (navigation); `mission.py`
+(state machine) and its parts `search_views.py`, `bumps.py`, `anchor.py`, `motion.py`,
 `apple_tracker.py`, `coverage.py`, `approach.py`, `basket.py`, `metrics.py`, `viz.py` (mission);
 `orchard.py` (world generator).
 

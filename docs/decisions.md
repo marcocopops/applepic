@@ -184,3 +184,9 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - Decision: the superseded code is removed. The detour and closed-loop driving tests are kept, rewritten on `plan_path`, which the mission uses. Docker is kept: the image builds (4.94 GB) and `make test USE_DOCKER=1` passes.
 - Rejected: removing the driving tests with `build_route` (they are the only closed-loop test of the controller).
 - Limit: only build and unit tests were run in the image, not the simulation. The container runs as root: use a separate clone, otherwise `build/`, `install/` and `log/` become root-owned. A clone placed inside the repo needs a `COLCON_IGNORE` in its parent folder.
+
+## D26 — `mission.py` split into parts that own their parameters (M13)
+- Context: one class of 667 lines; the arm goes in at M22. Criterion: at most 400 lines, `test_mission.py` unchanged except imports.
+- Decision: `search_views.py` (which view next), `bumps.py` (escape, obstacle memory, order of put-off trees). That left more than 400 lines, so the ANCHOR manoeuvre (`anchor.py`), rotation and path following (`motion.py`) and approach clearances (`approach.py`) moved too. Each part has its own parameter dataclass; `MissionParams` inherits them, so ROS parameter names and defaults do not change. States and transitions stay in `Mission`.
+- Rejected: one class per state (a bigger rewrite, transitions spread over files); moving `MissionParams` alone to another file (meets the line count without splitting the logic).
+- Limit: `Mission` keeps thin delegating properties (`k`, `order`, `obstacles`...) used by `test_mission.py`.

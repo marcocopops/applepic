@@ -35,6 +35,7 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 - **M10 Validation series:** `scripts/e2e_series.sh`, median and minimum over several runs (D23); default orchard 29/29 three times, 722 s. `check_demo.sh` waits for the first unload.
 - **M11 Orchard config:** launch argument `orchard_config` reaches `mission`, `localizer` and `mission_viz` (D24); `orchard_moved.yaml`: 14/29 without the fix, 29/29 with it.
 - **M12 Clean-up:** superseded picker, waypoint follower and their tooling removed; Docker kept, build and unit tests verified in the image (D25); default orchard 29/29, 721 s.
+- **M13 Split of `mission.py`:** 667 to 399 lines, parts in pure modules (D26); same commands as the old code on 276,702 simulated steps; default orchard 29/29 three times, 725 s.
 
 ## Next
 
@@ -42,7 +43,7 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 - [x] **M10** Validation series: several e2e runs per scenario, median score; `check_demo.sh` waits for a first unload.
 - [x] **M11** Orchard config passed to every node (latent bug: some nodes always read the default orchard).
 - [x] **M12** Remove superseded code (`apple_picker`, `waypoint_follower` and their scripts).
-- [ ] **M13** Split `mission.py` (667 lines) before the arm goes in.
+- [x] **M13** Split `mission.py` (667 lines) before the arm goes in.
 
 ### Learned grasping skill (Isaac Lab 3.0, Newton, in `learning/`)
 - [ ] **M14** Learning environment: `uv` project, GPU check, NVIDIA's SO-101 tutorial task trained within 8 GB of VRAM.
