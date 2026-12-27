@@ -46,6 +46,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   `artifacts/e2e_metrics.json` → key `localization` (error vs truth), truth plotted in orange.
 - Hard orchard (grass, orange/dark/bruised apples): `make e2e ORCHARD_CONFIG=src/applepic_gazebo/config/orchard_hard.yaml`.
 - Orchard with unknown obstacles: `make e2e ORCHARD_CONFIG=src/applepic_gazebo/config/orchard_obstacles.yaml`.
+- Orchard with other tree positions: `ORCHARD_CONFIG=.../orchard_moved.yaml`. When launching by hand, give both `world:=` and
+  `orchard_config:=` (name in `applepic_gazebo/config` or absolute path): the nodes read the trees from the latter.
   Run a series in the background without `setsid` (it returns at once: false end notification).
 - `scripts/eval_trunks.py [--output f]` next to a sim: error of `/trees/trunks` against truth (stop with SIGTERM).
   In a background e2e series, avoid an unguarded `wait` on a helper script (a loop has already hung on it).

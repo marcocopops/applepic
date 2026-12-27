@@ -33,12 +33,13 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 
 ### Foundations (from 2026-12-27)
 - **M10 Validation series:** `scripts/e2e_series.sh`, median and minimum over several runs (D23); default orchard 29/29 three times, 722 s. `check_demo.sh` waits for the first unload.
+- **M11 Orchard config:** launch argument `orchard_config` reaches `mission`, `localizer` and `mission_viz` (D24); `orchard_moved.yaml`: 14/29 without the fix, 29/29 with it.
 
 ## Next
 
 ### Foundations
 - [x] **M10** Validation series: several e2e runs per scenario, median score; `check_demo.sh` waits for a first unload.
-- [ ] **M11** Orchard config passed to every node (latent bug: some nodes always read the default orchard).
+- [x] **M11** Orchard config passed to every node (latent bug: some nodes always read the default orchard).
 - [ ] **M12** Remove superseded code (`apple_picker`, `waypoint_follower` and their scripts).
 - [ ] **M13** Split `mission.py` (667 lines) before the arm goes in.
 

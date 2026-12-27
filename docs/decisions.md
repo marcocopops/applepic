@@ -172,3 +172,9 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - Context: e2e runs are not deterministic, so one run proves nothing; `check_demo.sh` passed after the first pick.
 - Decision: `scripts/e2e_series.sh` runs `e2e_mission.sh` in sequence and aggregates with the pure module `applepic_mission/series.py`. PASS if every run passes its own checks and the median ratio is at least 90 % (`MIN_MEDIAN`). A run without metrics counts as 0 apples. `check_demo.sh` now requires `unloaded >= 1`; its 240 s timeout is unchanged.
 - Rejected: runs in parallel (they share the GPU and CPU, which changes the real-time factor and the timing being scored); dropping crashed runs (hides failures).
+
+## D24 — One `orchard_config` launch argument (M11)
+- Context: `mission`, `localizer` and `mission_viz` had an `orchard_config` parameter that no launch file set, so they always read the default orchard. Hidden until now because all configs had the same trees.
+- Decision: argument `orchard_config` on the sim, perception, mission and demo launch files (file name in `applepic_gazebo/config` or absolute path, like `world`), forwarded to the three nodes; `e2e_mission.sh` passes the config the world was generated from. `demo.launch.py` also gets `world`, otherwise the two could not match. `orchard_moved.yaml` and a pytest on the launch files guard against a regression.
+- Rejected: writing the config path into the SDF world and reading it back (more code for the same result); fixing `navigation.launch.py` and `picking.launch.py` (removed by M12).
+- Limit: `world` and `orchard_config` remain two arguments; launching by hand with only one of them gives a mismatch.

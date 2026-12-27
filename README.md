@@ -100,6 +100,7 @@ make e2e E2E_SEED=7                                  # other apple positions
 make e2e LOCALIZATION=gps GPS_NOISE=0.5 GPS_BIAS=1.0 # coarse GPS
 make e2e ORCHARD_CONFIG=src/applepic_gazebo/config/orchard_hard.yaml       # tall grass, damaged apples
 make e2e ORCHARD_CONFIG=src/applepic_gazebo/config/orchard_obstacles.yaml  # unknown obstacles
+make e2e ORCHARD_CONFIG=src/applepic_gazebo/config/orchard_moved.yaml      # other tree positions
 ```
 
 An optional `docker/Dockerfile` (`make docker-image`, then `USE_DOCKER=1 make test`) exists but has not been verified; the native
