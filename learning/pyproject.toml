@@ -1,11 +1,11 @@
 [project]
 name = "applepic_learning"
 version = "0.1.0"
-description = "Grasping skill for the ApplePic SO-101 arm, learned in Isaac Lab 3.0 (Newton, kit-less)."
+description = "Grasping skill for the ApplePic SO-101 arm, learned in Isaac Lab 3.1 (Newton, kit-less)."
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 dependencies = [
-    "isaaclab==3.0.0",
+    "isaaclab==3.1.0",
     "isaaclab_tutorial",
     "torch==2.11.0",
     "torchvision==0.26.0",
@@ -17,12 +17,14 @@ dependencies = [
 dev = ["pytest>=8.3"]
 
 [tool.uv]
+# As in the tutorial.
+exclude-dependencies = ["orjson"]
 package = false
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
 
-# The tutorial asks for the branch release/3.0.0; pin the commit of its own uv.lock (tutorial 591efdd) instead.
+# The tutorial asks for the branch release/3.1.0; pin the commit of its own uv.lock (tutorial 6eaa89a) instead.
 override-dependencies = [
-    "isaaclab @ git+https://github.com/isaac-sim/IsaacLab.git@d061bf35a58273ef0cc8aceae76392166f9b7d15#subdirectory=tools/wheel_builder",
+    "isaaclab @ git+https://github.com/isaac-sim/IsaacLab.git@49b8bd0715940d31901730a0337a0e0adeb172f6#subdirectory=tools/wheel_builder",
 ]
 
 [tool.uv.sources]

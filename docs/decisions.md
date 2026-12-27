@@ -191,8 +191,9 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - Rejected: one class per state (a bigger rewrite, transitions spread over files); moving `MissionParams` alone to another file (meets the line count without splitting the logic).
 - Limit: `Mission` keeps thin delegating properties (`k`, `order`, `obstacles`...) used by `test_mission.py`.
 
-## D27 — Isaac Lab 3.0.0 with the last matching tutorial commit (2026-12-27)
-- **Context:** the brief asks for Isaac Lab `release/3.0.0` "like the tutorial", but `IsaacLabTutorial` moved to 3.1.0 on 2026-12-08.
-- **Decision:** tutorial commit `591efdd` (2026-11-18, the last one on 3.0.0) and the Isaac Lab commit of its own `uv.lock`
-  (`d061bf3`). `learning/uv.lock` starts from the tutorial's lock, so every shared package has the same version.
-- **Rejected:** tutorial `main` with 3.1.0 (not the version decided in D22); tutorial `main` on 3.0.0 (untested mix).
+## D27 — Isaac Lab 3.1.0 instead of 3.0.0 (2026-12-27, human approval)
+- **Context:** D22 and the brief ask for Isaac Lab `release/3.0.0` "like the tutorial", but `IsaacLabTutorial` moved to 3.1.0 on 2026-12-08.
+- **Decision:** 3.1.0, with tutorial commit `6eaa89a` and the Isaac Lab commit of its own `uv.lock` (`49b8bd0`). `learning/uv.lock` starts
+  from the tutorial's lock: every shared package has the same version. The SO-101 task has the same rewards, observations and PPO
+  settings in both; nothing of ours was written for 3.0 yet, so switching later would cost more.
+- **Rejected:** staying on 3.0.0 with tutorial commit `591efdd` (tutorial fixes and docs now target 3.1); tutorial `main` on 3.0.0 (untested mix).
