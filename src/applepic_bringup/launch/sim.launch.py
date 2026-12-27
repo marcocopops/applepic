@@ -14,7 +14,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import xacro
 
-from applepic_bringup.launch_args import declare_localization_args
+from applepic_bringup.launch_args import (
+    declare_localization_args, declare_orchard_arg, orchard_config_path)
 
 
 def _setup(context):
@@ -76,6 +77,7 @@ def _setup(context):
         package='applepic_navigation',
         executable='localizer',
         parameters=[{'use_sim_time': True, 'mode': localization,
+                     'orchard_config': orchard_config_path(),
                      'initial_yaw': float(LaunchConfiguration('yaw').perform(context))}],
         output='screen',
     )
@@ -123,5 +125,6 @@ def generate_launch_description():
         DeclareLaunchArgument('y', default_value='0.0'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
         *declare_localization_args(),
+        declare_orchard_arg(),
         OpaqueFunction(function=_setup),
     ])

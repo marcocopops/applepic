@@ -6,7 +6,8 @@
 # Outputs: artifacts/e2e_metrics.json, artifacts/e2e_trajectory.{csv,png}, artifacts/e2e.log.
 # With a seed, a world with other apple positions (same trees) is generated in artifacts/ first.
 # Usage: scripts/e2e_mission.sh [min_ratio [sim_limit [rtf [capacity [wall_timeout [seed]]]]]]
-# World (env): ORCHARD_CONFIG=<yaml> generates the world from that config (e.g. orchard_hard.yaml).
+# World (env): ORCHARD_CONFIG=<yaml> generates the world from that config (e.g. orchard_hard.yaml)
+# and gives the same config to the nodes.
 # Localization (env): LOCALIZATION=truth|gps, GPS_NOISE, GPS_BIAS, GPS_BIAS_TAU (m, m, s), GPS_SEED.
 set -o pipefail
 cd "$(dirname "$0")/.."
@@ -17,7 +18,7 @@ MIN=${1:-0.8}; SIM_LIMIT=${2:-1200}; RTF=${3:-3}; CAP=${4:-10}; TIMEOUT=${5:-180
 mkdir -p artifacts
 WORLD=orchard.sdf
 MANIFEST=src/applepic_gazebo/worlds/orchard_apples.yaml
-CONFIG=${ORCHARD_CONFIG:-src/applepic_gazebo/config/orchard.yaml}
+CONFIG=$(realpath -e "${ORCHARD_CONFIG:-src/applepic_gazebo/config/orchard.yaml}") || exit 2
 if [ -n "$SEED" ] || [ -n "${ORCHARD_CONFIG:-}" ]; then
   STEM=$(basename "$CONFIG" .yaml)
   WORLD="$PWD/artifacts/${STEM}_seed${SEED:-default}.sdf"
@@ -29,7 +30,8 @@ LOG=artifacts/e2e.log
 CSV="$PWD/artifacts/e2e_trajectory.csv"
 # Job control: the launch gets its own process group, stopped by PGID (never by name).
 set -m
-ros2 launch applepic_bringup mission.launch.py headless:=true world:="$WORLD" capacity:="$CAP" loops:=1 \
+ros2 launch applepic_bringup mission.launch.py headless:=true world:="$WORLD" \
+  orchard_config:="$CONFIG" capacity:="$CAP" loops:=1 \
   localization:="$LOC" gps_noise:="$GPS_NOISE" gps_bias:="$GPS_BIAS" gps_bias_tau:="$GPS_BIAS_TAU" \
   gps_seed:="$GPS_SEED" trajectory_csv:="$CSV" > "$LOG" 2>&1 &
 LAUNCH=$!

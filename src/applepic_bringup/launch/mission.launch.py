@@ -9,7 +9,8 @@ from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
-from applepic_bringup.launch_args import declare_localization_args, localization_configs
+from applepic_bringup.launch_args import (
+    declare_localization_args, declare_orchard_arg, localization_configs, orchard_config_path)
 
 
 def generate_launch_description():
@@ -17,7 +18,8 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(os.path.join(
             get_package_share_directory('applepic_bringup'), 'launch', 'perception.launch.py')),
         launch_arguments={
-            **{name: LaunchConfiguration(name) for name in ('headless', 'world', 'x', 'y', 'yaw')},
+            **{name: LaunchConfiguration(name) for name in
+               ('headless', 'world', 'orchard_config', 'x', 'y', 'yaw')},
             **localization_configs(),
         }.items(),
     )
@@ -33,6 +35,7 @@ def generate_launch_description():
         executable='mission',
         parameters=[{
             'use_sim_time': True,
+            'orchard_config': orchard_config_path(),
             'loops': ParameterValue(LaunchConfiguration('loops'), value_type=int),
             'search_radius': ParameterValue(LaunchConfiguration('search_radius'),
                                             value_type=float),
@@ -49,6 +52,7 @@ def generate_launch_description():
     )
     return LaunchDescription([
         *declare_localization_args(),
+        declare_orchard_arg(),
         DeclareLaunchArgument('headless', default_value='true'),
         DeclareLaunchArgument('world', default_value='orchard.sdf',
                               description='SDF file name in applepic_gazebo/worlds or absolute path'),

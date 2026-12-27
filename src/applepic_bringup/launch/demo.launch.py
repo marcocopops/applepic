@@ -1,7 +1,7 @@
 """Demo (M8): full mission with the Gazebo GUI, RViz (orchard, trajectory, camera, HUD).
 
 Args: headless (default false), rviz (default true), rtf (real-time factor, default 1),
-plus the mission.launch.py args (x, y, yaw, capacity, loops, search_radius).
+plus the mission.launch.py args (world, orchard_config, x, y, yaw, capacity, loops, search_radius).
 """
 import os
 
@@ -14,9 +14,11 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
-from applepic_bringup.launch_args import declare_localization_args, localization_configs
+from applepic_bringup.launch_args import (
+    declare_localization_args, declare_orchard_arg, localization_configs, orchard_config_path)
 
-MISSION_ARGS = ('headless', 'x', 'y', 'yaw', 'capacity', 'loops', 'search_radius')
+MISSION_ARGS = ('headless', 'world', 'orchard_config', 'x', 'y', 'yaw', 'capacity', 'loops',
+                'search_radius')
 
 # Retry until the world is up; the GUI can rarely keep up beyond ~2-3x.
 SET_RTF = (
@@ -41,6 +43,7 @@ def generate_launch_description():
         executable='mission_viz',
         parameters=[{
             'use_sim_time': True,
+            'orchard_config': orchard_config_path(),
             'capacity': ParameterValue(LaunchConfiguration('capacity'), value_type=int),
             'search_radius': ParameterValue(LaunchConfiguration('search_radius'),
                                             value_type=float),
@@ -62,9 +65,12 @@ def generate_launch_description():
     )
     return LaunchDescription([
         *declare_localization_args(),
+        declare_orchard_arg(),
         DeclareLaunchArgument('headless', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('rtf', default_value='1', description='simulation speed-up'),
+        DeclareLaunchArgument('world', default_value='orchard.sdf',
+                              description='SDF file name in applepic_gazebo/worlds or absolute path'),
         DeclareLaunchArgument('x', default_value='0.0'),
         DeclareLaunchArgument('y', default_value='0.0'),
         DeclareLaunchArgument('yaw', default_value='0.0'),

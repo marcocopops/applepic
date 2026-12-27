@@ -8,7 +8,8 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from applepic_bringup.launch_args import declare_localization_args, localization_configs
+from applepic_bringup.launch_args import (
+    declare_localization_args, declare_orchard_arg, localization_configs)
 
 
 def generate_launch_description():
@@ -16,7 +17,8 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(os.path.join(
             get_package_share_directory('applepic_bringup'), 'launch', 'sim.launch.py')),
         launch_arguments={
-            **{name: LaunchConfiguration(name) for name in ('headless', 'world', 'x', 'y', 'yaw')},
+            **{name: LaunchConfiguration(name) for name in
+               ('headless', 'world', 'orchard_config', 'x', 'y', 'yaw')},
             **localization_configs(),
         }.items(),
     )
@@ -28,6 +30,7 @@ def generate_launch_description():
     )
     return LaunchDescription([
         *declare_localization_args(),
+        declare_orchard_arg(),
         DeclareLaunchArgument('headless', default_value='true'),
         DeclareLaunchArgument('world', default_value='orchard.sdf',
                               description='SDF file name in applepic_gazebo/worlds or absolute path'),
