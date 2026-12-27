@@ -190,3 +190,9 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - Decision: `search_views.py` (which view next), `bumps.py` (escape, obstacle memory, order of put-off trees). That left more than 400 lines, so the ANCHOR manoeuvre (`anchor.py`), rotation and path following (`motion.py`) and approach clearances (`approach.py`) moved too. Each part has its own parameter dataclass; `MissionParams` inherits them, so ROS parameter names and defaults do not change. States and transitions stay in `Mission`.
 - Rejected: one class per state (a bigger rewrite, transitions spread over files); moving `MissionParams` alone to another file (meets the line count without splitting the logic).
 - Limit: `Mission` keeps thin delegating properties (`k`, `order`, `obstacles`...) used by `test_mission.py`.
+
+## D27 — Isaac Lab 3.0.0 with the last matching tutorial commit (2026-12-27)
+- **Context:** the brief asks for Isaac Lab `release/3.0.0` "like the tutorial", but `IsaacLabTutorial` moved to 3.1.0 on 2026-12-08.
+- **Decision:** tutorial commit `591efdd` (2026-11-18, the last one on 3.0.0) and the Isaac Lab commit of its own `uv.lock`
+  (`d061bf3`). `learning/uv.lock` starts from the tutorial's lock, so every shared package has the same version.
+- **Rejected:** tutorial `main` with 3.1.0 (not the version decided in D22); tutorial `main` on 3.0.0 (untested mix).

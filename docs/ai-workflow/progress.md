@@ -24,6 +24,10 @@ Keep this file under 40 lines. Older entries go to the "Done" section of `docs/r
   README rewritten with visuals rendered headless (`scripts/record_media.py`, `make_media.py`), CI for build + unit tests.
   gitleaks on the full history: no leak. Measured: 29/29 (719 s, 725 s), hard orchard 29/29 (739 s), coarse GPS 28/29 (889 s).
 
-## Next milestone: M14 — Learning environment (interactive)
-Human gate in `docs/ai-workflow/KICKOFF.md`: autonomous sessions stop after M13, `STOP` is in place.
-M20 needs `docs/ai-workflow/human-actions.md`.
+## In progress: M14 — Learning environment (interactive, brief in `prompt_isaaclab.md`, not committed)
+- Done: `learning/` uv project installed (7.6 GB, 24 GB of disk left), tutorial cloned at `591efdd` (D27), SO-101 tutorial tests: 96 passed, 2 skipped.
+- Blocked: no NVIDIA module for the running kernel, see `docs/ai-workflow/human-actions.md`. `check_env.py` fails on "no CUDA device";
+  the torch build has `sm_120` kernels (Blackwell).
+- Commands in `learning/` need `env -u PYTHONPATH`: the ROS paths leak into the uv environment and break pytest.
+- Next, after the reboot: `check_env.py`, short training, rollout in `newton_gl`, full training, evaluation, report; then M15
+  (`isaaclab play` already writes `exported/policy.onnx`).

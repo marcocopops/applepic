@@ -1,0 +1,37 @@
+[project]
+name = "applepic_learning"
+version = "0.1.0"
+description = "Grasping skill for the ApplePic SO-101 arm, learned in Isaac Lab 3.0 (Newton, kit-less)."
+requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
+dependencies = [
+    "isaaclab==3.0.0",
+    "isaaclab_tutorial",
+    "torch==2.11.0",
+    "torchvision==0.26.0",
+    "onnx==1.22.0",
+    "onnxruntime==1.30.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+# The tutorial asks for the branch release/3.0.0; pin the commit of its own uv.lock (tutorial 591efdd) instead.
+override-dependencies = [
+    "isaaclab @ git+https://github.com/isaac-sim/IsaacLab.git@d061bf35a58273ef0cc8aceae76392166f9b7d15#subdirectory=tools/wheel_builder",
+]
+
+[tool.uv.sources]
+# Cloned by scripts/setup_third_party.sh (ignored by git).
+isaaclab_tutorial = { path = "third_party/IsaacLabTutorial", editable = true }
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
