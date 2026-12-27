@@ -85,6 +85,8 @@ speeding up the mission for its own sake, physical hardware (the human does it, 
 
 ## Roadmap
 
+**Human gate (temporary):** autonomous sessions do M10 to M13 only. When M13 is done, create `STOP` containing "M13 done, M14 is interactive" and end the session.
+
 M0 to M9 are done (see `docs/roadmap.md`). Each milestone below is validated headless.
 `e2e series` means `scripts/e2e_series.sh`, created by M10.
 
