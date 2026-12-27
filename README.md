@@ -103,8 +103,8 @@ make e2e ORCHARD_CONFIG=src/applepic_gazebo/config/orchard_obstacles.yaml  # unk
 make e2e ORCHARD_CONFIG=src/applepic_gazebo/config/orchard_moved.yaml      # other tree positions
 ```
 
-An optional `docker/Dockerfile` (`make docker-image`, then `USE_DOCKER=1 make test`) exists but has not been verified; the native
-setup is the tested one. CI runs the build and unit tests in the official `ros:jazzy-ros-base` image.
+An optional `docker/Dockerfile` (`make docker-image`, then `make test USE_DOCKER=1`) builds and passes the unit tests; the
+simulation has only been run natively. The container runs as root, so use a separate clone for it. CI runs the build and unit tests in the official `ros:jazzy-ros-base` image.
 
 ## Results
 

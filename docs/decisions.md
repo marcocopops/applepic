@@ -178,3 +178,9 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - Decision: argument `orchard_config` on the sim, perception, mission and demo launch files (file name in `applepic_gazebo/config` or absolute path, like `world`), forwarded to the three nodes; `e2e_mission.sh` passes the config the world was generated from. `demo.launch.py` also gets `world`, otherwise the two could not match. `orchard_moved.yaml` and a pytest on the launch files guard against a regression.
 - Rejected: writing the config path into the SDF world and reading it back (more code for the same result); fixing `navigation.launch.py` and `picking.launch.py` (removed by M12).
 - Limit: `world` and `orchard_config` remain two arguments; launching by hand with only one of them gives a mismatch.
+
+## D25 — Superseded code removed, Docker kept (M12)
+- Context: `apple_picker`, `waypoint_follower`, `build_route` and their launch files and scripts were replaced by the mission. The Dockerfile had never been verified; M12 removes it unless an image build and `make test` inside it pass.
+- Decision: the superseded code is removed. The detour and closed-loop driving tests are kept, rewritten on `plan_path`, which the mission uses. Docker is kept: the image builds (4.94 GB) and `make test USE_DOCKER=1` passes.
+- Rejected: removing the driving tests with `build_route` (they are the only closed-loop test of the controller).
+- Limit: only build and unit tests were run in the image, not the simulation. The container runs as root: use a separate clone, otherwise `build/`, `install/` and `log/` become root-owned. A clone placed inside the repo needs a `COLCON_IGNORE` in its parent folder.

@@ -8,7 +8,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 
 ## Environment
 - Ubuntu 24.04, ROS 2 **Jazzy** + **gz Harmonic (gz sim 8)** installed natively in `/opt/ros/jazzy`.
-- Native workflow by default (optional Docker, never verified: `make docker-image`, then `USE_DOCKER=1 make ...`).
+- Native workflow by default (optional Docker, only build + `make test` verified, D25: `make docker-image`, then
+  `make test USE_DOCKER=1` in a separate clone: the container runs as root and leaves root-owned `build/`, `install/`, `log/`).
 - NVIDIA GPU available (RTX 5070 Laptop, 8 GB VRAM, power-capped): headless camera rendering (`gz sim -s --headless-rendering`) works.
 - Robot topics: `/cmd_vel`, `/odom` (ground truth, world frame), `/wheel_odom`, `/tf`, `/joint_states`,
   `/camera/image_raw`, `/camera/camera_info`, `/clock`, `/imu`, `/gps/raw` (perfect fix), `/gps/fix` (noisy, gps mode).
