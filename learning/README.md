@@ -1,7 +1,8 @@
 # ApplePic learning project
 
 Trains the grasping skill of the SO-101 arm in Isaac Lab 3.1 (Newton physics, no Isaac Sim application). It is a `uv` project separate
-from the ROS workspace. For now it runs NVIDIA's vial tutorial, unchanged; the apple task comes with M17.
+from the ROS workspace. It runs NVIDIA's vial tutorial, unchanged, and
+the M16 study of the arm on the ApplePic chassis; the apple task comes with M17.
 
 Run everything from `learning/`. **Keep `env -u PYTHONPATH`** in a shell where ROS is sourced: ROS Python paths otherwise leak in.
 
@@ -47,5 +48,14 @@ env -u PYTHONPATH .venv/bin/python scripts/check_onnx.py --checkpoint "$CK"
 ```
 `isaaclab play` always exports the policy to `exported/` next to the checkpoint. The ONNX model is two files (`policy.onnx` and
 `policy.onnx.data`), and its actions must be clipped to [-1, 1]. Do not pass `--deterministic` (it breaks this scene).
+
+## Arm on the chassis (M16)
+`applepic_learning/` holds the arm model (`so101.py`), the reach study (`reach.py`) and the chosen mount (`mount.py`).
+```bash
+env -u PYTHONPATH .venv/bin/python scripts/m16_reach.py         # reach map, torques, basket, folded pose
+env -u PYTHONPATH .venv/bin/python scripts/m16_lift.py --view   # watch the arm pick three apples; without --view: measure
+env -u PYTHONPATH .venv/bin/python scripts/m16_grip.py          # gripper alone: apple size, depth, friction
+env -u PYTHONPATH .venv/bin/python -m pytest -q tests
+```
 
 Results: [`reports/`](reports/).

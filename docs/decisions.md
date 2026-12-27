@@ -197,3 +197,12 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
   from the tutorial's lock: every shared package has the same version. The SO-101 task has the same rewards, observations and PPO
   settings in both; nothing of ours was written for 3.0 yet, so switching later would cost more.
 - **Rejected:** staying on 3.0.0 with tutorial commit `591efdd` (tutorial fixes and docs now target 3.1); tutorial `main` on 3.0.0 (untested mix).
+
+## D28 — SO-101 on a shelf at the front left corner (M16, 2026-12-27, human choice of the mount)
+- **Context:** on top of the chassis (25 cm) the arm is too high: 10 x 10 cm reachable for a 20 x 20 cm criterion.
+- **Decision:** shelf 15 cm above the ground, pan axis at x = 0.470, y = 0.231, arm facing forward. Pick zone x 0.54 to 0.78, y 0.08 to 0.32.
+  Basket moved to x 0.02 to 0.30 with its rim at 0.33 m. Real arm: 12 V servos and rubber finger pads. Data in
+  `learning/reports/m16_payload_reach.md`.
+- **Rejected:** front centre (same reach, but the arm base hides part of the camera image and the basket is almost out of reach); shelf at
+  20 cm (18 cm square); 7.4 V servos (the lift needs 104 % of their stall torque); longer jaws (not needed, a 9 cm apple fits).
+- **Limit:** the arm sticks out in front of the bumper, and the friction of a real apple on the pads has not been measured.

@@ -40,6 +40,7 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 ### Learned grasping skill (from 2026-12-27)
 - **M14 Learning environment:** `learning/` on Isaac Lab 3.1.0 (D27); NVIDIA's SO-101 vial task trained in 32 min within 1.8 GB of VRAM, 1020/1024 successes.
 - **M15 ONNX export:** same actions as torch within 2.1e-6, 0.010 ms per step on the laptop CPU.
+- **M16 Payload and reach:** GO. Arm on a shelf at the front left corner (D28), 24 x 24 cm pick zone, most loaded joint at 49 % with 250 g; needs 12 V servos and rubber pads.
 
 ## Next
 
@@ -52,7 +53,7 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 ### Learned grasping skill (Isaac Lab 3.1, Newton, in `learning/`)
 - [x] **M14** Learning environment: `uv` project, GPU check, NVIDIA's SO-101 tutorial task trained within 8 GB of VRAM.
 - [x] **M15** Policy exported to ONNX, same actions as torch, CPU inference under 5 ms.
-- [ ] **M16** Payload and reach study of the SO-101 on the chassis with a 250 g apple: GO or NO-GO.
+- [x] **M16** Payload and reach study of the SO-101 on the chassis with a 250 g apple: GO or NO-GO.
 - [ ] **M17** Apple pick task, state-based: at least 90 % success in Isaac Lab.
 - [ ] **M18** Policy robust to perception and hardware error: at least 85 % success with all perturbations.
 - [ ] **M19** Wrist-camera student (optional): at least 75 % success.

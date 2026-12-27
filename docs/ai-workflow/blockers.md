@@ -1,7 +1,7 @@
 # Blockers and unexplained issues
 
 ## Waiting for the human
-- M16 is interactive (human gate in `KICKOFF.md`).
+- Start of M17 (human gate in `KICKOFF.md`). M16 is GO by its criterion, if the real arm gets 12 V servos and rubber finger pads.
 
 ## Unexplained, not being worked on
 - **Silent GUI demo start** (session 14): 1 GUI launch out of 9 had no mission transition for 90 s. Not reproduced in 6 cold
