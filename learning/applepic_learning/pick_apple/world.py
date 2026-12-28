@@ -19,7 +19,10 @@ CONTACT_STIFFNESS, CONTACT_DAMPING = 1.57e5, 1.12e3   # tutorial, also used by t
 SOLIMP = (0.7, 0.95, 0.0001, 0.5, 2.0)
 
 
-def world_variation(num_worlds, seed=0):
+seed = 0   # of the grounds; evaluations use another one
+
+
+def world_variation(num_worlds):
     """Fixed properties of each world, the same at every start: apple radius, bumps and ground friction."""
     rng = np.random.default_rng(seed)
     (x0, x1), (y0, y1) = c.PICK_ZONE

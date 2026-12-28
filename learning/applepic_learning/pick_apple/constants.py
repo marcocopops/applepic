@@ -32,6 +32,7 @@ WALL = 0.005                             # m, basket walls and floor
 BASKET_INNER = ((BASKET[0][0] + WALL, BASKET[0][1] + WALL, BASKET[0][2] + WALL),
                 (BASKET[1][0] - WALL, BASKET[1][1] - WALL, BASKET[1][2]))
 DROP_POINT = (0.17, 0.11, 0.39)          # apple centre above the basket when it is released (M16)
+GENTLE_HEIGHT = 0.40                     # m, apple centre: released higher, it lands hard and bruises
 LIFTED_HEIGHT = 0.10                     # m, apple centre above the ground
 PHASES = ('stowed', 'reach', 'grasp', 'lift', 'carry', 'release', 'fold')
 

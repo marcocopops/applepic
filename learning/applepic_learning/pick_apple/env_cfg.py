@@ -153,6 +153,7 @@ class RewardsCfg:
     success = RewardTermCfg(func=mdp.success_reward, weight=200.0)
     failure = RewardTermCfg(func=mdp.is_terminated_term, weight=-50.0,
                             params={'term_keys': ['apple_lost', 'arm_hit']})
+    high_release = RewardTermCfg(func=mdp.high_release, weight=-60.0)
     action_rate = RewardTermCfg(func=mdp.action_rate_l2, weight=-0.002)
     joint_velocity = RewardTermCfg(func=mdp.joint_vel_l2, weight=-0.0002)
     joint_limits = RewardTermCfg(func=mdp.joint_pos_limits, weight=-1.0)
@@ -192,9 +193,10 @@ class PickAppleEnvCfg(ManagerBasedRLEnvCfg):
 
     def play_mode(self):
         """Watch or evaluate: every episode starts folded, in front of an apple."""
-        from . import evaluation
+        from . import evaluation, world
 
         requested = self.scene.num_envs
         super().play_mode()
+        world.seed = 1                      # grounds never seen in training
         self.scene.num_envs = requested if evaluation.ACTIVE else min(requested, 16)
         self.events.pick.params.update(recorded_share=0.0, fixed_starts=evaluation.ACTIVE)

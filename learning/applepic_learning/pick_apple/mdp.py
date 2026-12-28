@@ -45,6 +45,7 @@ class Task:
             setattr(self, name, torch.zeros(n, dtype=torch.bool, device=device))
         self.grasp_count = torch.zeros(n, dtype=torch.long, device=device)
         self.stable_count = torch.zeros_like(self.grasp_count)
+        self.release_height = torch.zeros(n, device=device)        # last height with both jaws on the apple
         self.phase = torch.zeros_like(self.grasp_count)            # reset phase of the current episode
 
     # Measurements
@@ -99,6 +100,7 @@ class Task:
         self.grasped |= self.grasp_count >= GRASP_STEPS
         self.lifted |= self.grasped & (position[:, 2] > c.LIFTED_HEIGHT)
         free = ~(fixed | moving)
+        self.release_height = torch.where(fixed & moving, position[:, 2], self.release_height)
         self.in_basket |= self.apple_in_basket() & free
         done = self.apple_in_basket() & free & (self.fold_error() < c.STOWED_TOLERANCE).all(-1)
         self.stable_count = torch.where(done, self.stable_count + 1, 0)
@@ -116,6 +118,7 @@ class Task:
         self.in_basket[ids] = phase >= c.PHASES.index('fold')
         self.grasp_count[ids] = self.stable_count[ids] = 0
         self.success[ids] = self.hit[ids] = False
+        self.release_height[ids] = 0.0
 
 
 def task(env):
@@ -222,6 +225,23 @@ class milestones(ManagerTermBase):
         reward = torch.where(self.started, new, 0.0)
         self.paid, self.started[:] = reached.clone(), True
         return reward
+
+
+class high_release(ManagerTermBase):
+    """Cost, once, of an apple that reached the basket from above `GENTLE_HEIGHT`: 1 per 10 cm, at most 3."""
+
+    def __init__(self, cfg, env):
+        super().__init__(cfg, env)
+        self.arrived = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
+
+    def reset(self, env_ids=None):
+        self.arrived[slice(None) if env_ids is None else env_ids] = True   # nothing to pay on the first step
+
+    def __call__(self, env):
+        t = task(env)
+        new = t.in_basket & ~self.arrived
+        self.arrived = t.in_basket.clone()
+        return torch.where(new, ((t.release_height - c.GENTLE_HEIGHT) / 0.10).clamp(0.0, 3.0), 0.0)
 
 
 def success_reward(env):
