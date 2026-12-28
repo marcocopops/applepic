@@ -3,17 +3,17 @@
 Keep this file under 40 lines. Older entries go to the "Done" section of `docs/roadmap.md`.
 
 ## State (2026-12-28)
-- M10 to M18, M20 and M21 done, M19 (optional) skipped. `/pick` works next to the mission, which still uses magic picking, based on ground truth (D7). Wheels go through apples (D19).
-- The GUI demo was not checked. Audit: `docs/ai-workflow/audit.md`. Unexplained issues: `docs/ai-workflow/blockers.md`.
+- M10 to M18 and M20 to M22 done, M19 (optional) skipped. The arm picks during the mission, from the camera estimate (D33).
+- GUI demo: opened and picked 4 apples on the human's screen, then the human reported a crash (`blockers.md`). Audit: `docs/ai-workflow/audit.md`. Unexplained issues: `docs/ai-workflow/blockers.md`.
 
-## Last milestone: M21 — policy as the action `/pick` (2026-12-28, interactive)
-- `scripts/check_skill_pick.sh`: 10/10 twice; 28/30 with positions up to 2 cm wrong. Sim-to-sim differences: D32.
-- The fingers now have one collider per part (boxes where they touch the apple); `/joint_states` is at 125 Hz.
-  Regression: e2e 29/29, 748 s (one run); arm targets within 0.14°.
-- For M22: a missed apple rolls away and `/pick` waits for its 30 s timeout: look again and retry sooner. Keep the `ode` contact detector (D32). Give `/pick` a position within 2 cm. `skills.launch.py` must join the mission launch; `make python-deps` once.
+## Last milestone: M22 — arm in the mission (2026-12-28, interactive)
+- Series of 3 runs, default orchard: 29/29 each, 987 to 992 s simulated, no pick missed. Seeds 7 and 123: 31/31 and 32/32 (one run each).
+- `/clock` was lost in 8 starts out of 18 when other simulations ran; fixed in `sim.launch.py` (0 out of 21).
+- D19 kept: without it an apple was thrown 40 m away (1 of 3 runs).
+- Not tested with the arm: coarse GPS, hard orchard, obstacles, moved trees.
 
-## M20 — arm on the Gazebo robot (2026-12-28)
-- Same link poses as Isaac Lab within 2 mm (`test_so101.py`); folded arm out of the camera footprint. Decision D31.
+## M21 — policy as the action `/pick` (2026-12-28)
+- 10/10 twice, 28/30 with positions up to 2 cm wrong. Keep the `ode` contact detector (D32). `make python-deps` once.
 
 ## M18 — robust pick (2026-12-28, interactive)
 - 0.924 success with all perturbations, 0.995 without. Report `learning/reports/m18_robust_pick.md`, decision D30.
@@ -36,5 +36,5 @@ Keep this file under 40 lines. Older entries go to the "Done" section of `docs/r
   README rewritten with visuals rendered headless (`scripts/record_media.py`, `make_media.py`), CI for build + unit tests.
   gitleaks on the full history: no leak. Measured: 29/29 (719 s, 725 s), hard orchard 29/29 (739 s), coarse GPS 28/29 (889 s).
 
-## Next milestone: M22 — arm in the mission
+## Next milestone: M23 — auto-labelled dataset and trap scenes
 Human gate in `KICKOFF.md`.

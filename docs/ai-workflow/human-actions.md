@@ -13,4 +13,4 @@ After a kernel update, check `nvidia-smi`; if it fails, see `learning/README.md`
 Create the GitHub repo and push yourself; sessions never do.
 
 ## After M22
-Run `make demo` once on the machine with a screen and check the windows open and the arm picks apples.
+Run `make demo` with nothing else running and check it goes to the end: on 2026-12-28 it worked for about 2 min 30 s, then crashed (`blockers.md`).

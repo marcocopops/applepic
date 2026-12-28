@@ -1,8 +1,8 @@
 # Architecture
 
-ApplePic is a ROS 2 Jazzy workspace of six `ament_python` packages driving a robot in Gazebo Harmonic.
+ApplePic is a ROS 2 Jazzy workspace of eight packages driving a robot in Gazebo Harmonic.
 Every node is a thin ROS adapter around a pure Python module (no `rclpy`) that pytest tests without a
-running simulation. The reasons behind each choice are in [`decisions.md`](decisions.md) (D1 to D21).
+running simulation. The reasons behind each choice are in [`decisions.md`](decisions.md) (D1 to D33).
 
 ## Nodes and topics
 
@@ -23,10 +23,12 @@ flowchart LR
   loc -- "/localization/trunk_fix" --> mis
   sim -- "/bumper" --> mis
   mis -- "/cmd_vel" --> sim
-  grip[gripper] -- "/basket/picked_point<br/>/basket/full" --> mis
-  mis -- "/basket/unload (srv)" --> grip
-  sim -- "/odom (truth) + gz apple poses" --> grip
-  grip -- "gz remove entity" --> world
+  mis -- "/pick (action)<br/>apple in the robot frame" --> pick[pick_server]
+  sim -- "/joint_states" --> pick
+  pick -- "/arm_controller/commands" --> sim
+  bas[basket] -- "/basket/count<br/>/basket/full" --> mis
+  mis -- "/basket/unload (srv)" --> bas
+  world -- "gz apple poses" --> bas
   mis -- "/mission/stats" --> viz[mission_viz]
   viz -- "/mission_viz/markers, /path" --> rviz[(RViz)]
 ```
@@ -36,16 +38,16 @@ flowchart LR
 | `apple_detector` | `applepic_perception` | HSV segmentation of red/orange apples and brown trunk feet, pixels projected on the flat ground. Publishes apple positions and trunk positions. |
 | `localizer` | `applepic_navigation` | One pose contract for every node: `/localization/odom` + TF. `truth` mode republishes the ground truth; `gps` mode runs a 3-state EKF on `map → odom` fed by GPS, wheel odometry, gyro and trunks seen by the camera. |
 | `gps_noise` | `applepic_navigation` | Adds seeded white noise and a wandering bias to the perfect gz GPS fix (`gps` mode only). |
-| `mission` | `applepic_mission` | Adapter around the `Mission` state machine: fuses detections into tracks, plans paths, sends `/cmd_vel`, calls the unload service. |
-| `gripper` | `applepic_mission` | **Simulated "magic" picking**: an apple within 7 cm of the gripper point is removed from gz and counted in the basket. Uses ground truth; replaced by an SO-101 arm at M22. |
-| `pick_server` | `applepic_skills` | Action `/pick`: runs the learned policy (ONNX) from `/joint_states` and the given apple position, commands the arm. Started by `skills.launch.py`, not used by the mission before M22. |
+| `mission` | `applepic_mission` | Adapter around the `Mission` state machine: fuses detections into tracks, plans paths, sends `/cmd_vel`, has the arm pick through `/pick`, calls the unload service. |
+| `basket` | `applepic_mission` | Basket sensor (a scale on a real robot): counts the apples lying in the basket from the gz poses, and takes them out of the simulation at the depot. Takes no part in picking. |
+| `pick_server` | `applepic_skills` | Action `/pick`: runs the learned policy (ONNX) from `/joint_states` and the given apple position, commands the arm. Started by `skills.launch.py`. |
 | `apple_holder` | `applepic_skills` | Simulation only: attaches the apple to the gripper while both fingers touch it and the jaw squeezes, publishes `/gripper/holding`. |
 | `mission_viz` | `applepic_mission` | RViz markers for the demo: trees, search circles, depot, robot path, mission state and basket count. |
 
 Supporting pure modules: `detector.py`, `trunk.py`, `projection.py` (perception); `controller.py`, `route.py`
 (A* around remembered bump points), `localization.py`, `gps.py` (navigation); `mission.py`
 (state machine) and its parts `search_views.py`, `bumps.py`, `anchor.py`, `motion.py`,
-`apple_tracker.py`, `coverage.py`, `approach.py`, `basket.py`, `metrics.py`, `viz.py` (mission);
+`apple_tracker.py`, `coverage.py`, `approach.py`, `arm_pick.py`, `basket.py`, `metrics.py`, `viz.py` (mission);
 `pick_skill.py` (observation and milestones of the policy), `kinematics.py`, `grip.py` (skills);
 `orchard.py` (world generator).
 
@@ -58,10 +60,9 @@ stateDiagram-v2
   GOTO_TREE --> SEARCH: arrived
   ANCHOR --> SEARCH: trunk seen or timeout
   SEARCH --> PICK: confirmed apple near the tree
-  PICK --> SEARCH: picked or gave up
+  PICK --> SEARCH: picked, missed or no apple left
   SEARCH --> GOTO_TREE: ground around the tree seen, next tree
   SEARCH --> GOTO_BASE: basket full, or last tree done
-  PICK --> GOTO_BASE: basket full
   GOTO_BASE --> UNLOAD: at the depot
   UNLOAD --> GOTO_TREE: resume the same tree, or start a new loop
   UNLOAD --> DONE: requested loops done
@@ -72,7 +73,9 @@ stateDiagram-v2
   remembered obstacles.
 - **SEARCH**: views around the trunk, chosen by a camera-coverage grid of the 0.4 to 1.7 m ring where apples
   fall. The tree is left once 99.5 % of the ring has been seen and no apple track remains.
-- **PICK**: drive the gripper point onto the apple, using the fused track when the apple leaves the camera view.
+- **PICK**: stop with the apple in the middle of the pick zone of the arm (66 cm ahead, 20 cm to the left), look at it again
+  standing still to refine its position, then call `/pick` and wait for the arm to be folded. The basket count tells whether
+  it worked. The robot then looks again before moving; an apple missed three times at the same place is given up.
 - **ANCHOR**: with a coarse GPS only, creep towards the trunk until the camera sees its foot, to correct the pose.
 - A full basket sends the robot to the depot from any working state, then back to the same tree.
 - A bumper contact makes the robot back off and remember the contact points as obstacles.
@@ -83,12 +86,13 @@ stateDiagram-v2
   used as ground truth for scoring. Variants: default, hard (tall grass, orange, dark and bruised apples),
   obstacles unknown to the robot.
 - The robot (`applepic_description/urdf/applepic.urdf.xacro`): 60 x 45 cm differential base, 10 cm ground
-  clearance, front caster, camera at 0.5 m tilted down, IMU, GPS, contact bumper, visual basket.
+  clearance, front caster, camera at 0.5 m tilted down, IMU, GPS, contact bumper, basket, and an SO-101 arm on the front left corner.
 - Wheels and caster do not collide with apples (D19): the robot drives over them without throwing them.
 - `scripts/e2e_mission.sh` runs the full mission headless at 3x real time and scores it against Gazebo: picked
   apples must really be gone from the world, and the deposited count must match.
 
 ## Known simplifications
-- Picking is magic: the SO-101 arm stays folded, no grasp physics, and the gripper uses the ground-truth pose (D7).
+- The simulator attaches the apple to the gripper while both fingers touch it and squeeze (D32): the grip itself is not proven.
+- The basket is counted from the simulator's poses, and the unloaded apples disappear.
 - Flat ground, plain colours, fixed lighting, tree positions known in advance.
 - Navigation is a home-made controller, EKF and A*, because Nav2 and `robot_localization` were not installed.

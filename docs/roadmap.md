@@ -45,6 +45,7 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 - **M18 Robust pick:** 0.924 success with camera, encoder and motor errors, 0.995 without; ONNX policy committed (D30). 0.775 at 960 Hz physics, unexplained.
 - **M20 Arm in Gazebo:** official SO-101 URDF on the robot, same poses as Isaac Lab, joints driven by gz_ros2_control (D31); default orchard 29/29, 730 s.
 - **M21 Policy as an action:** `/pick` runs the learned policy in Gazebo; 20/20 apples in the basket, 28/30 with positions up to 2 cm wrong (D32).
+- **M22 Arm in the mission:** the mission calls `/pick` with the position seen by the camera; magic gripper removed (D33); default orchard 29/29 three times, no pick missed, 990 s.
 
 ## Next
 
@@ -65,7 +66,7 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 ### Sim-to-sim in Gazebo
 - [x] **M20** SO-101 on the Gazebo robot, joints driven through gz_ros2_control.
 - [x] **M21** Policy as a ROS 2 action `/pick`, apple attached only when both fingers touch it: at least 8 of 10 in the basket.
-- [ ] **M22** Arm in the mission; the magic gripper and its use of ground truth are removed.
+- [x] **M22** Arm in the mission; the magic gripper and its use of ground truth are removed.
 
 ### Perception
 - [ ] **M23** Auto-labelled dataset (at least 3000 images) and trap scenes (red non-apple objects, leaves, three lightings).

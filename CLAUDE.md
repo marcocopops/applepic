@@ -1,7 +1,7 @@
 # ApplePic — context for Claude sessions
 
 Simulated proof of concept of an apple-picking robot (differential base ~60x45 cm, camera, basket,
-"magic" gripper until M22 replaces it with an SO-101 arm running a grasping skill learned in Isaac Lab, see D22).
+SO-101 arm running a grasping skill learned in Isaac Lab, see D22 and D33).
 Roadmap and full instructions: `docs/ai-workflow/KICKOFF.md`. Memory between sessions: `docs/ai-workflow/progress.md`
 (state + next milestone), `docs/ai-workflow/blockers.md`, `docs/decisions.md`, `docs/roadmap.md` (done / next), git log.
 Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md`.
@@ -18,9 +18,9 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - Trunks: `/trees/trunks` (robot frame, `apple_detector`), `/localization/trunk_fix` (`localizer`).
 - Pose for all nodes: `/localization/odom` (`map` frame) + TF `map → odom → base_footprint`, published by
   `localizer` (`localization:=truth`: truth + identity; `gps`: EKF on GPS + wheels + gyro).
-  Only the magic gripper reads `/odom` (ground truth).
+  Nothing in the mission reads `/odom` (ground truth); `localizer` does in `truth` mode, and the scoring scripts.
 - Arm: SO-101 on the front left corner (`so101.xacro`, D31), joint targets [rad] on `/arm_controller/commands` (gz_ros2_control), folded at start;
-  its joints are in `/joint_states` (125 Hz: more drowns Python nodes). `gripper_link` is the arm's; the magic picking point is a parameter (`offset`, 0.46 m). Isaac Lab lives in `learning/.venv` only.
+  its joints are in `/joint_states` (125 Hz: more drowns Python nodes). The robot stops with the apple at (0.66, 0.20) in its frame, the middle of the pick zone (`ApproachParams`). Isaac Lab lives in `learning/.venv` only.
   Not installed: MoveIt, Nav2 and robot_localization (out of scope).
 
 ## Commands
@@ -33,15 +33,15 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - `scripts/check_perception.sh [x y yaw name min]`: headless HSV detection compared to the manifest + `artifacts/perception_<name>.png`
 - `ros2 launch applepic_bringup perception.launch.py x:=2.6 y:=4.0`: sim + `apple_detector` (`/apples/detections`, `/apples/debug_image`)
 - `make e2e [E2E_SEED=n]` / `scripts/e2e_mission.sh [min_ratio sim_limit rtf capacity wall_timeout seed]`: M7 headless end-to-end
-  scenario (1 loop, RTF 3 by default, ~5 min), PASS/FAIL, metrics in `artifacts/e2e_metrics.json` (including final poses of
+  scenario (1 loop, ~1000 s simulated, RTF 3 at most; needs `make python-deps` once; `OUT` = output folder), PASS/FAIL, metrics in `artifacts/e2e_metrics.json` (including final poses of
   apples left on the ground), plot `artifacts/e2e_trajectory.png`; with a seed, world regenerated in `artifacts/orchard_seed<n>.sdf`.
   Diagnosis: `grep -E "gave up|left tree" artifacts/e2e.log`
-- `scripts/e2e_series.sh <config> <seed[,seed...]|default> <runs>`: several e2e runs in sequence (~5 min each), median / minimum in
+- `scripts/e2e_series.sh <config> <seed[,seed...]|default> <runs>`: several e2e runs (`JOBS=3`: three at once, ~17 min in all), median / minimum in
   `artifacts/series.json`, per-run files in `artifacts/series/` (cleared at each start). Env: `MIN_MEDIAN`, `MIN_RATIO`,
   `SIM_LIMIT`, `RTF`, `LOCALIZATION`...
 - gz-transport Python: `GzNode.request` holds the GIL while waiting (freezes the whole node) → for a gz service,
-  run `gz service` as a subprocess (see `gripper.py`)
-- `make python-deps`: onnxruntime in `.python-deps/` (once, needed by `/pick`)
+  run `gz service` as a subprocess (see `basket_node.py`)
+- `make python-deps`: onnxruntime in `.python-deps/` (once, needed by `/pick`, so by every mission)
 - `scripts/check_skill_pick.sh [--seed n --camera-error 0.02 --count n]`: 10 apples given to `/pick`, at least 8 in the basket (M21, ~2 min, no GPU);
   several at once: one `ROS_DOMAIN_ID` and one `OUT` folder each. By hand: `ros2 launch applepic_skills skills.launch.py` next to a sim.
 - GPS localization: `make e2e|demo LOCALIZATION=gps [GPS_NOISE=0.02 GPS_BIAS=0.0]`, or
@@ -58,7 +58,7 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - `make demo [DEMO_RTF=2]` / `ros2 launch applepic_bringup demo.launch.py [rtf:=2 rviz:=false headless:=true]`:
   M8 demo (Gazebo GUI + RViz, `mission_viz` node: `/mission_viz/markers|path`)
 - `scripts/check_demo.sh [timeout rtf]`: headless demo without RViz, checks markers/HUD/trajectory and waits for the first
-  unload at the depot (~130 s wall at RTF 2); FAIL if nothing is unloaded before the timeout (240 s wall).
+  unload at the depot (~330 s simulated); FAIL if nothing is unloaded before the timeout (400 s wall).
 - README visuals, headless (no Xvfb/ImageMagick/ffmpeg here): `scripts/record_media.py` runs the mission with extra gz
   cameras (overview, depot, chase camera following the robot) into `artifacts/media_raw/` (~8 min wall), then
   `scripts/make_media.py --gif-start 2 --gif-end 178 --gif-step 1.5` writes `docs/media/demo.gif` and the stills.
@@ -78,8 +78,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - `src/applepic_navigation`: `controller.py` (point following), `route.py` (path around trunks, A* around bump points),
   `gps.py` (ENU ↔ geodetic, GPS error model), `localization.py` (map → odom EKF, dead reckoning, `map_shift`), `gps_noise` and `localizer` nodes
 - `src/applepic_perception`: `detector.py` (HSV), `trunk.py` (trunk foot), `projection.py` (pixel → ground), `apple_detector` node
-- `src/applepic_mission`: `basket.py`, `picking.py`, `apple_tracker.py` (detection fusion), `approach.py` (gripper → point), nodes `gripper`
-  (magic picking: `/basket/count|full|picked|picked_point`, srv `/basket/unload`), `coverage.py` (camera ground
+- `src/applepic_mission`: `basket.py`, `apple_tracker.py` (detection fusion), `approach.py` (apple → pick zone), `arm_pick.py` (second look, retries),
+  node `basket` (basket sensor from gz poses: `/basket/count|full|picked`, srv `/basket/unload`), `coverage.py` (camera ground
   footprint + per-tree coverage grid), `mission.py` (pure state machine, delegates to
   `search_views.py` view selection, `bumps.py` escape + obstacles + put-off trees, `anchor.py`, `motion.py`; each part owns its
   parameters, inherited by `MissionParams`) and `mission` node (`/mission/state|status|stats`),

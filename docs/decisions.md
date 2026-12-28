@@ -254,3 +254,21 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - **Rejected:** the `bullet` contact detector (it ignores the collision masks: the robot scatters the apples, the mission picks almost nothing); the `pgs` solver (the arm presses on the apple and lifts the front of the robot by 10°); less jaw torque (not needed any more);
   a stop on the jaw once the apple is held (no gain).
 - **Limit:** an apple that a finger pushes instead of gripping rolls away for metres (no rolling friction here), and the skill then waits for its 30 s timeout. The attachment proves nothing about the grip of a real apple.
+
+## D33 — The arm picks during the mission; D19 is kept (M22, 2026-12-28)
+- **Context:** the mission used a magic gripper based on ground truth (D7). It now calls `/pick` with what the camera sees.
+- **Decision:**
+  - The robot stops with the apple in the middle of the pick zone (0.66 m ahead, 0.20 m to the left), looks at it again standing still
+    (mean of 5 detections), then calls `/pick`. No apple seen any more: the track is forgotten.
+  - While the arm works the robot does not move and ignores detections and the bumper. The basket count tells whether the pick worked.
+    After a pick the robot looks again before moving; three misses at the same place and the apple is given up.
+  - `basket` node: a basket sensor made from the gz poses. It is the only user of `/world/*/remove`, to empty the basket at the depot,
+    and it answers once the apples are really gone.
+  - The `ros_gz_bridge` starts once gz advertises `/clock`. Before, the clock was lost in 8 starts out of 18 with other simulations
+    running, and the robot never moved; 0 out of 21 since.
+- **Result:** default orchard 29/29 three times (987 to 992 s simulated, no pick missed). Seeds 7 and 123, one run each before the last
+  fixes: 31/31 and 32/32 (seed 123 was scored FAIL only because the last apple was still being removed from gz).
+- **D19 is kept.** Tried without it (wheels and caster touch the apples): 29/29, 31/31 and 31/32. In the last one an apple under the robot was
+  thrown about 40 m away and the bumper was hit: the simulator artefact D19 avoids, not a push a real robot would give.
+- **Limits:** the missed-pick path is covered by unit tests only, no pick was missed in these missions. Coarse GPS, hard orchard, obstacles and
+  moved trees were not run with the arm. If `pick_server` dies the mission waits for ever.
