@@ -3,7 +3,7 @@
 Each frame of world-frame detections is associated greedily (closest first) to existing tracks
 within `gate`; matched tracks are refined with a running mean, unmatched detections create new
 tracks. A track is `confirmed` once seen `min_views` times. Tracks are kept when out of view (the
-camera loses an apple when the robot gets close), and are removed by `mark_picked` / `mark_failed`.
+camera loses an apple when the robot gets close) until `remove`; `mark_failed` keeps an apple out of the way.
 """
 import math
 from dataclasses import dataclass
@@ -16,7 +16,7 @@ class Track:
     y: float
     views: int = 1
     last_seen: float = 0.0
-    state: str = 'active'   # active | picked | failed
+    state: str = 'active'   # active | failed
 
 
 class AppleTracker:
@@ -53,7 +53,7 @@ class AppleTracker:
         for di, (dx, dy) in enumerate(detections):
             if di in used_d:
                 continue
-            # A detection near an already picked/failed apple is not a new apple.
+            # A detection near an apple given up is not a new apple.
             if any(t.state != 'active' and math.hypot(t.x - dx, t.y - dy) <= self.gate
                    for t in self.tracks):
                 continue
@@ -84,24 +84,11 @@ class AppleTracker:
                 return t
         return None
 
-    def mark_picked(self, track_id):
-        self._set_state(track_id, 'picked')
-
-    def mark_picked_near(self, xy, gate):
-        """Retire the active track closest to xy, within `gate`; return its id or None."""
-        def dist(t):
-            return math.hypot(t.x - xy[0], t.y - xy[1])
-        cands = [t for t in self.tracks if t.state == 'active' and dist(t) <= gate]
-        if not cands:
-            return None
-        hit = min(cands, key=dist)
-        hit.state = 'picked'
-        return hit.id
+    def remove(self, track_id):
+        """Forget an apple that is no longer there: picked, or moved."""
+        self.tracks = [t for t in self.tracks if t.id != track_id]
 
     def mark_failed(self, track_id):
-        self._set_state(track_id, 'failed')
-
-    def _set_state(self, track_id, state):
-        t = self.get(track_id)
-        if t is not None:
-            t.state = state
+        track = self.get(track_id)
+        if track is not None:
+            track.state = 'failed'

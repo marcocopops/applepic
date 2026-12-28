@@ -15,6 +15,7 @@
   <exec_depend>ros_gz_interfaces</exec_depend>
   <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>applepic_navigation</exec_depend>
+  <exec_depend>applepic_interfaces</exec_depend>
   <!-- gz-transport Python bindings (python3-gz-transport13, shipped with gz Harmonic) -->
 
   <test_depend>applepic_gazebo</test_depend>

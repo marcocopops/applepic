@@ -25,12 +25,14 @@ def generate_launch_description():
     # No use_sim_time: both nodes take the time from message stamps, and /clock comes 1000 times per second.
     return LaunchDescription([
         DeclareLaunchArgument('record', default_value='', description='folder for one .npz per pick'),
+        DeclareLaunchArgument('timeout', default_value='30.0', description='s, before folding the arm without the apple'),
         DeclareLaunchArgument('attach', default_value='true', description='false: friction only'),
         DeclareLaunchArgument('command_gain', default_value=str(GAZEBO_COMMAND_GAIN)),
         Node(package='applepic_skills', executable='pick_server', output='screen',
              additional_env={'PYTHONPATH': path},
              parameters=[{'robot_description': ParameterValue(urdf, value_type=str),
                           'command_gain': ParameterValue(LaunchConfiguration('command_gain'), value_type=List[float]),
+                          'timeout': ParameterValue(LaunchConfiguration('timeout'), value_type=float),
                           'record': ParameterValue(LaunchConfiguration('record'), value_type=str)}]),
         Node(package='applepic_skills', executable='apple_holder', output='screen',
              parameters=[{'attach': ParameterValue(LaunchConfiguration('attach'), value_type=bool)}]),

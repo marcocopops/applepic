@@ -1,20 +1,17 @@
 """ROS node: run the orchard mission (trees -> search -> pick -> depot -> unload) with Mission.
 
 Wraps the pure state machine `applepic_mission.mission.Mission`: feeds it the pose estimate, apple detections
-and basket events, publishes its velocity commands and calls /basket/unload at the depot. The
-magic pick itself is done by the `gripper` node.
+and basket events, publishes its velocity commands, has the arm pick (/pick, `applepic_skills`) and
+calls /basket/unload at the depot.
 
 Subscribes: /localization/odom (map frame), /apples/detections (PoseArray, map frame),
-            /localization/trunk_fix, /bumper (gz contacts), /basket/full, /basket/picked_point (where the picked apple was, relative to the
-            robot when the pick was triggered: placed in the map with the pose at that time),
+            /localization/trunk_fix, /bumper (gz contacts), /basket/full, /basket/count,
             TF map -> odom (apple tracks follow its changes: anchored to the odometry).
 Publishes:  /cmd_vel, ~/state (std_msgs/String, latched), ~/status (std_msgs/String),
             ~/stats (std_msgs/String, JSON, latched, on every transition and every
             `stats_period` s so the HUD distance/time stay live).
-Client:     /basket/unload (std_srvs/Trigger).
+Clients:    /basket/unload (std_srvs/Trigger), /pick (action applepic_interfaces/Pick).
 """
-import bisect
-from collections import deque
 import csv
 import json
 import math
@@ -22,13 +19,15 @@ import os
 import re
 
 from ament_index_python.packages import get_package_share_directory
+from applepic_interfaces.action import Pick
 from geometry_msgs.msg import PointStamped, PoseArray, Twist
 from nav_msgs.msg import Odometry
 import rclpy
+from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from ros_gz_interfaces.msg import Contacts
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, Int32, String
 from std_srvs.srv import Trigger
 import tf2_ros
 
@@ -47,7 +46,8 @@ class MissionNode(Node):
         default_cfg = os.path.join(
             get_package_share_directory('applepic_gazebo'), 'config', 'orchard.yaml')
         self.declare_parameter('orchard_config', default_cfg)
-        self.declare_parameter('offset', 0.46)
+        self.declare_parameter('apple_diameter', 0.08)   # m
+        self.declare_parameter('basket_settle', 0.5)   # s, from the folded arm to the apple count
         self.declare_parameter('gate', 0.15)
         self.declare_parameter('min_views', 2)
         self.declare_parameter('trajectory_csv', '')
@@ -60,21 +60,24 @@ class MissionNode(Node):
 
         config = load_orchard(gp('orchard_config').value)
         params = MissionParams(**{n: type(v)(gp(n).value) for n, v in vars(defaults).items()})
-        self.offset = float(gp('offset').value)
+        self.apple_diameter = float(gp('apple_diameter').value)
+        self.basket_settle = float(gp('basket_settle').value)
         self.mission = Mission(
             config['trees'], config['depot']['position'], params, ControllerParams(),
-            ApproachParams(offset=self.offset),
+            ApproachParams(),
             AppleTracker(gate=float(gp('gate').value), min_views=int(gp('min_views').value)))
         self.exit_when_done = bool(gp('exit_when_done').value)
 
         self.pose = None
-        self.history = deque(maxlen=500)   # (t, pose, map -> odom) at the pose rate: ~10 s
         self.map_odom = (0.0, 0.0, 0.0)    # latest map -> odom (tx, ty, theta)
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
         self.start_time = None
         self.distance = 0.0
         self.unload_future = None
+        self.picking = False               # the arm is at work
+        self.arm_folded_at = None
+        self.basket_count = self.count_before = 0
         self.last_state = None
         self.last_transition_count = 0
         self.stats_period = float(gp('stats_period').value)
@@ -95,7 +98,8 @@ class MissionNode(Node):
         self.unload_client = self.create_client(Trigger, '/basket/unload')
         self.create_subscription(Odometry, '/localization/odom', self._on_odom, 10)
         self.create_subscription(PoseArray, '/apples/detections', self._on_detections, 10)
-        self.create_subscription(PointStamped, '/basket/picked_point', self._on_picked_point, 10)
+        self.arm_client = ActionClient(self, Pick, '/pick')
+        self.create_subscription(Int32, '/basket/count', self._on_count, latched)
         self.create_subscription(Bool, '/basket/full', self._on_full, latched)
         self.create_subscription(PointStamped, '/localization/trunk_fix',
                                  lambda _: self.mission.on_trunk_fix(), 10)
@@ -119,8 +123,6 @@ class MissionNode(Node):
         if self.pose is not None:
             self.distance += ((pose[0] - self.pose[0]) ** 2 + (pose[1] - self.pose[1]) ** 2) ** 0.5
         self.pose = pose
-        self.history.append((msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9, pose,
-                             self.map_odom))
         if self.csv_file:
             self.csv.writerow([f'{self._now():.2f}', f'{p.x:.3f}', f'{p.y:.3f}',
                                f'{pose[2]:.3f}', self.mission.state or 'INIT'])
@@ -137,34 +139,41 @@ class MissionNode(Node):
                 self.mission.on_bump(self._now())
                 return
 
+    def _on_count(self, msg):
+        self.basket_count = msg.data
+
     def _on_full(self, msg):
         self.mission.on_basket_full(msg.data)
 
-    def _pose_at(self, t):
-        """Estimated pose closest to time t (latest if t is newer than the history)."""
-        if not self.history:
-            return self.pose, self.map_odom
-        times = [h[0] for h in self.history]
-        i = bisect.bisect_left(times, t)
-        if i == len(times):
-            i -= 1
-        elif i > 0 and t - times[i - 1] < times[i] - t:
-            i -= 1
-        return self.history[i][1:]
+    def _pick(self):
+        """Have the arm pick the apple the mission asks for; its new count tells whether it worked."""
+        if not self.arm_client.server_is_ready():
+            self.get_logger().warn('waiting for /pick', throttle_duration_sec=5.0)
+            return
+        (x, y, yaw), (ax, ay) = self.pose, self.mission.arm.goal
+        c, s = math.cos(yaw), math.sin(yaw)
+        goal = Pick.Goal()
+        goal.apple.header.frame_id = 'base_footprint'
+        goal.apple.point.x = c * (ax - x) + s * (ay - y)
+        goal.apple.point.y = -s * (ax - x) + c * (ay - y)
+        goal.apple.point.z = self.apple_diameter / 2
+        goal.diameter = self.apple_diameter
+        self.count_before, self.arm_folded_at = self.basket_count, None
+        self.picking = True
+        self.arm_client.send_goal_async(goal).add_done_callback(self._on_goal_answer)
 
-    def _on_picked_point(self, msg):
-        x, y = msg.point.x, msg.point.y
-        if msg.header.frame_id == 'base_footprint':
-            pose, map_odom = self._pose_at(msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9)
-            if pose is None:
-                return
-            c, s = math.cos(pose[2]), math.sin(pose[2])
-            # In the map as it was at pick time, then moved like the tracks since then.
-            x, y = map_shift(map_odom, self.map_odom)(
-                (pose[0] + c * x - s * y, pose[1] + s * x + c * y))
-        self.mission.on_picked((x, y))
-        self._status(f'picked apple at ({x:.2f}, {y:.2f}) (total {self.mission.stats.picked}, '
-                     f'carried {self.mission.carried})')
+    def _on_goal_answer(self, future):
+        if future.result().accepted:
+            future.result().get_result_async().add_done_callback(self._on_arm_folded)
+        else:
+            self._on_arm_folded()
+
+    def _on_arm_folded(self, _=None):
+        self.arm_folded_at = self._now()
+
+    def _finish_pick(self, now):
+        self.picking = False
+        self.mission.on_pick_done(self.basket_count > self.count_before, now)
 
     def _on_unload_done(self, future):
         self.unload_future = None
@@ -180,7 +189,7 @@ class MissionNode(Node):
         s = self.mission.stats
         return {
             'state': self.mission.state, 'tree': self.mission.tree,
-            'picked': s.picked, 'unloaded': s.unloaded, 'failed': s.failed,
+            'picked': s.picked, 'unloaded': s.unloaded, 'missed': s.missed, 'failed': s.failed,
             'loops_done': s.loops_done, 'trees_searched': s.trees_searched,
             'bumps': s.bumps, 'obstacles': s.obstacles, 'trees_skipped': s.trees_skipped,
             'distance_m': round(self.distance, 2),
@@ -206,10 +215,14 @@ class MissionNode(Node):
         now = self._now()
         if self.start_time is None:
             self.start_time = self.last_stats_time = now
+        if self.picking and self.arm_folded_at is not None and now >= self.arm_folded_at + self.basket_settle:
+            self._finish_pick(now)
         v, w = self.mission.step(self.pose, now)
         cmd = Twist()
         cmd.linear.x, cmd.angular.z = v, w
         self.cmd_pub.publish(cmd)
+        if self.mission.arm.busy and not self.picking:
+            self._pick()
 
         if (self.mission.unload_requested and self.unload_future is None
                 and self.unload_client.service_is_ready()):

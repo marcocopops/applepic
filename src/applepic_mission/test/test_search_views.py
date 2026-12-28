@@ -35,7 +35,7 @@ def test_tree_is_finished_once_its_ground_is_seen_unless_an_apple_is_pending():
     v.grid(0).seen = [True] * len(v.grid(0).seen)
     v.tracker.update([(4.0, 5.0)])
     assert not v.skip_covered(0) and '0x1@(4.00, 5.00)' in v.leave_note(0)
-    v.tracker.mark_picked(0)
+    v.tracker.remove(0)
     assert v.skip_covered(0) and v.leave_note(0) == 'left tree 0, coverage 1.00'
 
 

@@ -1,4 +1,4 @@
-"""Full mission: simulation + apple detector + magic gripper + mission state machine (M6)."""
+"""Full mission: simulation + apple detector + arm skill + basket sensor + mission state machine."""
 import os
 
 from ament_index_python.packages import get_package_share_directory
@@ -23,9 +23,15 @@ def generate_launch_description():
             **localization_configs(),
         }.items(),
     )
-    gripper = Node(
+    skills = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('applepic_skills'), 'launch', 'skills.launch.py')),
+        # A pick takes 6 to 12 s; a missed apple rolls away and waiting longer is useless.
+        launch_arguments={'timeout': '15.0', 'record': LaunchConfiguration('record')}.items(),
+    )
+    basket = Node(
         package='applepic_mission',
-        executable='gripper',
+        executable='basket',
         parameters=[{'use_sim_time': True,
                      'capacity': ParameterValue(LaunchConfiguration('capacity'), value_type=int)}],
         output='screen',
@@ -64,7 +70,9 @@ def generate_launch_description():
         DeclareLaunchArgument('search_radius', default_value='1.9'),
         DeclareLaunchArgument('trajectory_csv', default_value=''),
         DeclareLaunchArgument('exit_when_done', default_value='false'),
+        DeclareLaunchArgument('record', default_value='', description='folder for one .npz per pick'),
         perception,
-        gripper,
+        skills,
+        basket,
         mission,
     ])

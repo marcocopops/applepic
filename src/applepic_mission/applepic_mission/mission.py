@@ -2,7 +2,7 @@
 
 States and transitions:
 
-    GOTO_TREE --arrived--> [ANCHOR --trunk fix or nothing seen-->] SEARCH --feasible confirmed apple--> PICK --picked/failed--> SEARCH
+    GOTO_TREE --arrived--> [ANCHOR --trunk fix or nothing seen-->] SEARCH --feasible confirmed apple--> PICK --picked/missed--> SEARCH
     SEARCH --all search points looked at--> GOTO_TREE (next tree) or GOTO_BASE (end of loop)
     any working state --basket full--> GOTO_BASE (then back to the same tree)
     GOTO_BASE --arrived--> UNLOAD --unloaded--> GOTO_TREE (resume / new loop) or DONE
@@ -10,6 +10,9 @@ States and transitions:
 SEARCH visits the views chosen by `search_views.SearchViews`: at each one the robot faces the trunk
 and looks for `look_time` s. Apples (fused by an AppleTracker) within `apple_radius` of the trunk are
 picked nearest first, provided the straight approach keeps the base away from the trunk.
+
+PICK stops with the apple in the pick zone of the arm, looks at it again, then waits for the arm (`arm_pick.ArmPick`).
+Picked or not, the robot then looks where it stands before moving: the apple or its neighbours may have rolled.
 
 ANCHOR (optional, for a coarse GPS) gets a trunk fix before the search, see `anchor.TrunkAnchor`.
 
@@ -19,20 +22,22 @@ view), or tries it once more if it hit an unknown obstacle. A tree still not rea
 `max_goto_bumps` bumps is put off to the end of the loop, then left out (`bumps.TreeTour`).
 
 `step(pose, now)` returns the velocity command for the current state; the caller feeds events
-with `on_detections`, `on_picked`, `on_bump`, `on_basket_full` and `on_unloaded`, and calls the unload
-service while `unload_requested` is set.
+with `on_detections`, `on_bump`, `on_basket_full` and `on_unloaded`, calls the unload service while
+`unload_requested` is set, and when `arm.goal` is set has the arm pick there, then calls `on_pick_done`.
 """
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from operator import attrgetter
 
 from applepic_mission.anchor import AnchorParams, TrunkAnchor
 from applepic_mission.apple_tracker import AppleTracker
 from applepic_mission.approach import (
-    ApproachParams, ClearanceParams, approach_command, approach_is_clear, approach_stop)
+    ApproachParams, ClearanceParams, approach_is_clear, approach_stop)
+from applepic_mission.arm_pick import ArmParams, ArmPick
 from applepic_mission.bumps import BumpEscape, BumpParams, TreeTour
 from applepic_mission.motion import FaceParams, face_rate, follow_path
 from applepic_mission.search_views import SearchParams, SearchViews
+from applepic_mission.stats import MissionStats
 from applepic_navigation.controller import ControllerParams
 from applepic_navigation.route import plan_path
 
@@ -46,33 +51,17 @@ DONE = 'DONE'
 
 
 @dataclass
-class MissionParams(SearchParams, BumpParams, AnchorParams, FaceParams, ClearanceParams):
+class MissionParams(SearchParams, BumpParams, AnchorParams, FaceParams, ClearanceParams, ArmParams):
     look_time: float = 1.0          # s, stopped facing the trunk at each search point
     travel_clearance: float = 1.9   # m, distance kept from trunks when travelling between trees
     approach_timeout: float = 30.0  # s, give up an apple not reached in time
-    pick_timeout: float = 3.0       # s, give up an apple reached but not picked
-    pick_gate: float = 0.2          # m, match a reported pick to a track
     loops: int = 1                  # 0 = forever
     view_timeout: float = 40.0      # s, give up a search view not reached in time
 
 
-@dataclass
-class MissionStats:
-    picked: int = 0
-    failed: int = 0
-    unloaded: int = 0
-    loops_done: int = 0
-    trees_searched: int = 0
-    bumps: int = 0
-    obstacles: int = 0
-    trees_skipped: int = 0
-    transitions: list = field(default_factory=list)
-
-
 class Mission:
 
-    def __init__(self, trees, depot, params=None, nav=None, approach=None, tracker=None,
-                 camera=None):
+    def __init__(self, trees, depot, params=None, nav=None, approach=None, tracker=None, camera=None):
         self.trees = [tuple(t) for t in trees]
         self.depot = tuple(depot)
         self.p = params or MissionParams()
@@ -84,6 +73,7 @@ class Mission:
         self.views = SearchViews(self.p, self.trees, self.tracker, self.bumps.blocked, camera)
         self.tour = TreeTour(len(self.trees))
         self.anchor = TrunkAnchor(self.p)
+        self.arm = ArmPick(self.p)
         self.state = None
         self.path = []              # pending (x, y) waypoints of the current move
         self.basket_full = False
@@ -91,19 +81,24 @@ class Mission:
         self.unload_requested = False
         self.carried = 0            # apples picked since the last unload
         # SEARCH bookkeeping
-        self.phase = None           # move | face | look
+        self.phase = None           # move | face | look | pause
         self.look_until = None
         self.move_since = None
         self.last_v = 0.0
         self.goto_bumps = 0         # bumps since the last arrival
         # PICK bookkeeping
-        self.target = self.target_since = self.reached_since = None
+        self.target = self.target_since = None
         self._pose = None
 
     # ---------------------------------------------------------------- events
 
     def on_detections(self, points, stamp=0.0):
+        if self.arm.busy or stamp < self.arm.free_at:
+            return
         self.tracker.update(points, stamp)
+        track = self.tracker.get(self.target)
+        if track is not None:
+            self.arm.on_detections(points, (track.x, track.y), stamp)
 
     def on_basket_full(self, full):
         self.basket_full = bool(full)
@@ -116,6 +111,7 @@ class Mission:
         """
         self.tracker.transform(fn)
         self.bumps.transform(fn)
+        self.arm.transform(fn)
 
     def on_trunk_fix(self):
         """The localization has just been corrected on a trunk seen by the camera."""
@@ -125,15 +121,20 @@ class Mission:
         """The bumper touches something (not the ground nor an apple)."""
         self.bumps.on_bump(now)
 
-    def on_picked(self, apple_xy):
-        """The gripper picked the apple that was at `apple_xy`: retire the matching track."""
-        self.stats.picked += 1
-        self.carried += 1
-        hit = self.tracker.mark_picked_near(apple_xy, self.p.pick_gate)
-        if self.state == PICK and hit in (None, self.target):
-            if hit is None:
-                self.tracker.mark_picked(self.target)
-            self._enter_search(resume=True)
+    def on_pick_done(self, picked, now):
+        """The arm is folded again; `picked`: there is one more apple in the basket."""
+        x, y = self.arm.goal
+        note = f'{"picked" if picked else "missed"} the apple at ({x:.2f}, {y:.2f})'
+        if self.arm.done(picked, now):
+            self._give_up(self.target)
+            note += ', given up'
+        else:
+            self.tracker.remove(self.target)
+        self.stats.on_pick(picked)
+        self.carried += picked
+        self._drop_target()
+        self._set_state(SEARCH, note)
+        self.phase, self.look_until = 'pause', now + self.p.look_time
 
     def on_unloaded(self, count=None):
         if self.state != UNLOAD:
@@ -168,17 +169,8 @@ class Mission:
     fill_ins = property(attrgetter('views.fill_ins'))
     k = property(attrgetter('views.k'), lambda self, value: setattr(self.views, 'k', value))
 
-    def grid(self, tree):
-        return self.views.grid(tree)
-
-    def search_point(self, tree, index):
-        return self.views.search_point(tree, index)
-
-    def _closest_search_index(self, tree, xy):
-        return self.views.closest_index(tree, xy)
-
-    def _skip_covered(self):
-        return self.views.skip_covered(self.tree)
+    grid = property(attrgetter('views.grid'))
+    search_point = property(attrgetter('views.search_point'))
 
     def _plan(self, goal, trunks, clearance):
         return plan_path(self._pose[:2], goal, trunks, clearance, bumps=self.obstacles,
@@ -186,26 +178,34 @@ class Mission:
 
     def _enter_goto_tree(self, note=''):
         self._set_state(GOTO_TREE, note)
-        entry = self.search_point(self.tree, self._closest_search_index(self.tree, self._pose[:2]))
+        entry = self.search_point(self.tree, self.views.closest_index(self.tree, self._pose[:2]))
         self.path = self._plan(entry, self.trees, self.p.travel_clearance)
 
     def _enter_goto_base(self, resume, note=''):
         self.resume_tree = resume
-        self.target = self.target_since = self.reached_since = None
+        self._drop_target()
         self._set_state(GOTO_BASE, ('basket full' if resume else 'end of loop') + note)
         self.path = self._plan(self.depot, self.trees, self.p.travel_clearance)
 
     def _enter_search(self, resume=False, note=''):
         """Start the search pattern of the current tree, or resume it at the current point."""
-        self.target = self.target_since = self.reached_since = None
+        self._drop_target()
         if not resume:
             self.views.start(self.tree, self._pose[:2])
         self._set_state(SEARCH, note)
         self._next_view()
 
+    def _give_up(self, track_id):
+        self.tracker.mark_failed(track_id)
+        self.stats.failed += 1
+
+    def _drop_target(self):
+        self.target = self.target_since = None
+        self.arm.stop_looking()
+
     def _next_view(self):
         """Move to the current view, or the next one worth it; leave the tree if there is none."""
-        if self._skip_covered():
+        if self.views.skip_covered(self.tree):
             self._next_tree()
         else:
             self._start_move()
@@ -230,18 +230,16 @@ class Mission:
             self._enter_goto_base(resume=False, note=f' ({note})')
 
     def approach_feasible(self, ax, ay):
-        """True if the straight gripper approach to (ax, ay) keeps the base off the trunk."""
+        """True if the straight approach to an apple at (ax, ay) keeps the base off the trunk."""
         xy = self._pose[:2]
-        stop = approach_stop(xy, (ax, ay), self.approach.offset)
-        return stop is not None and approach_is_clear(
-            xy, stop, self.trees[self.tree], self.obstacles, self.p)
+        stop = approach_stop(xy, (ax, ay), self.approach)
+        return stop is not None and approach_is_clear(xy, stop, self.trees[self.tree], self.obstacles, self.p)
 
     def candidates(self):
         """Confirmed apples of the current tree that can be approached from here, nearest first."""
-        x, y = self._pose[:2]
         cands = [t for t in self.views.pending(self.tree) if t.views >= self.tracker.min_views
                  and self.approach_feasible(t.x, t.y)]
-        return sorted(cands, key=lambda t: math.hypot(t.x - x, t.y - y))
+        return sorted(cands, key=lambda t: math.dist((t.x, t.y), self._pose[:2]))
 
     # ---------------------------------------------------------------- tick
 
@@ -253,6 +251,8 @@ class Mission:
 
     def _tick(self, pose, now):
         self._pose = tuple(pose)
+        if self.arm.busy:
+            return 0.0, 0.0
         if self.p.coverage and self.state in (SEARCH, PICK):
             self.grid(self.tree).mark(self._pose)
         if self.state is None:
@@ -268,10 +268,8 @@ class Mission:
             SEARCH: self._step_search,
             PICK: self._step_pick,
             GOTO_BASE: self._step_goto_base,
-            UNLOAD: lambda now: (0.0, 0.0),
-            DONE: lambda now: (0.0, 0.0),
-        }[self.state]
-        return handler(now)
+        }.get(self.state)               # none: UNLOAD, DONE
+        return handler(now) if handler else (0.0, 0.0)
 
     def _step_escape(self, now):
         """Velocity command while driving away from a bump, None when not escaping."""
@@ -296,8 +294,7 @@ class Mission:
                 self._enter_search(resume=True, note=f'bump{where}: apple kept')
                 return
             if track is not None and track.state == 'active':
-                self.tracker.mark_failed(track.id)
-                self.stats.failed += 1
+                self._give_up(track.id)
             self._enter_search(resume=True, note=f'bump{where}: gave up the apple')
         elif self.state == SEARCH:
             view = self.views.current
@@ -351,6 +348,10 @@ class Mission:
             self.target, self.target_since = cands[0].id, now
             self._set_state(PICK, f'track {cands[0].id}')
             return self._step_pick(now)
+        if self.phase == 'pause':
+            if now >= self.look_until:
+                self._next_view()
+            return 0.0, 0.0
         if self.phase == 'move':
             if self.move_since is None:
                 self.move_since = now
@@ -374,20 +375,19 @@ class Mission:
 
     def _step_pick(self, now):
         track = self.tracker.get(self.target)
-        timed_out = now - self.target_since > self.p.approach_timeout or (
-            self.reached_since is not None and now - self.reached_since > self.p.pick_timeout)
+        timed_out = now - self.target_since > self.p.approach_timeout
         if track is None or track.state != 'active' or timed_out:
             note = ''
             if track is not None and track.state == 'active':
-                self.tracker.mark_failed(track.id)
-                self.stats.failed += 1
+                self._give_up(track.id)
                 note = f'gave up track {track.id} at ({track.x:.2f}, {track.y:.2f})'
             self._enter_search(resume=True, note=note)
             return 0.0, 0.0
-        v, w, reached = approach_command(*self._pose, track.x, track.y, self.approach)
-        if reached and self.reached_since is None:
-            self.reached_since = now
-        return v, w
+        cmd = self.arm.step(self._pose, track, self.approach, now)
+        if cmd is None:
+            self.tracker.remove(track.id)
+            self._enter_search(resume=True, note=f'no apple left at ({track.x:.2f}, {track.y:.2f})')
+        return cmd or (0.0, 0.0)
 
     def _step_goto_base(self, now):
         v, w, arrived = follow_path(self._pose, self.path, self.nav)

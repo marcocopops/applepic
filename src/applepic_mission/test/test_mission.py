@@ -2,11 +2,10 @@ import math
 
 import pytest
 
-from applepic_mission.basket import Basket
+from applepic_mission.approach import ApproachParams, pick_error
 from applepic_mission.coverage import CameraParams, camera_footprint, point_in_convex
 from applepic_mission.mission import (
     ANCHOR, DONE, GOTO_BASE, GOTO_TREE, PICK, SEARCH, UNLOAD, Mission, MissionParams)
-from applepic_mission.picking import apple_in_reach, gripper_position
 from applepic_navigation.controller import wrap_angle
 from applepic_navigation.route import segment_clearance
 
@@ -65,8 +64,14 @@ def test_confirmed_apple_near_tree_triggers_pick_then_resumes_search():
     confirm(m, apple)
     v, w = m.step((x, y, yaw), 0.3)
     assert m.state == PICK and v > 0
-    m.on_picked(apple)
-    assert m.state == SEARCH and m.k == 0 and m.phase == 'move'
+    pose = in_front_of(apple)
+    m.step(pose, 1.0)
+    look_again(m, pose, apple, 1.0)
+    assert m.arm.goal == pytest.approx(apple)
+    m.on_pick_done(True, 10.0)
+    assert m.state == SEARCH and m.phase == 'pause' and m.step(pose, 10.5) == (0.0, 0.0)
+    m.step(pose, 11.1)
+    assert m.k == 0 and m.phase == 'move'
     assert m.stats.picked == 1 and not m.tracker.confirmed()
 
 
@@ -88,31 +93,97 @@ def test_apple_behind_trunk_is_not_approached():
     assert m.approach_feasible(4.0 - 0.6, 4.0)
 
 
-def test_late_pick_report_retires_the_apple_it_names_not_the_target():
-    # gz may confirm a removal late, while the gripper is already on the next apple.
-    m = make_mission(coverage=False)
+def in_front_of(apple):
+    """Pose of a robot facing east with `apple` in the middle of the pick zone."""
+    p = ApproachParams()
+    return apple[0] - p.ahead, apple[1] - p.left, 0.0
+
+
+def look_again(m, pose, apple, t):
+    for i in range(12):
+        m.on_detections([apple], t + 0.1 * i)
+        m.step(pose, t + 0.1 * i)
+
+
+def picking_mission(apple=(TREES[0][0] - 1.0, TREES[0][1]), **kw):
+    """Mission whose arm is picking `apple` since t = 2.1."""
+    m = make_mission(**kw)
     at_search_point(m)
-    a, b = (TREES[0][0] - 1.0, TREES[0][1] + 0.1), (TREES[0][0] - 0.8, TREES[0][1] - 0.6)
-    confirm(m, a)
-    confirm(m, b)
-    m.step(m._pose, 0.3)
-    assert m.state == PICK
-    target = m.tracker.get(m.target)
-    other = b if math.dist((target.x, target.y), a) < 0.01 else a
-    m.on_picked(other)
-    assert m.state == PICK and m.target == target.id and target.state == 'active'
-
-
-def test_pick_timeout_marks_failed():
-    m = make_mission(pick_timeout=2.0)
-    x, y, yaw = at_search_point(m)
-    apple = (x + 0.46 * math.cos(yaw), y + 0.46 * math.sin(yaw))   # already under the gripper
     confirm(m, apple)
-    m.step((x, y, yaw), 1.0)
+    m.step(m._pose, 0.5)
     assert m.state == PICK
-    m.step((x, y, yaw), 1.1)             # reached
-    m.step((x, y, yaw), 3.5)             # never picked
-    assert m.state == SEARCH and m.stats.failed == 1 and not m.tracker.confirmed()
+    pose = in_front_of(apple)
+    m.step(pose, 1.0)
+    look_again(m, pose, apple, 1.0)
+    assert m.arm.busy
+    return m, pose, apple
+
+
+def test_robot_does_not_move_while_the_arm_works():
+    m, pose, apple = picking_mission()
+    m.on_basket_full(True)
+    m.on_bump(3.0)
+    m.on_detections([(apple[0] + 0.5, apple[1])], 3.0)       # the apple in the gripper, seen on the ground
+    assert m.step(pose, 3.0) == (0.0, 0.0) and m.state == PICK
+    m.on_pick_done(True, 9.0)
+    m.on_detections([(apple[0] + 0.5, apple[1])], 8.9)       # image taken before the arm was folded
+    assert not m.tracker.tracks
+    m.step(pose, 12.0)
+    assert m.state == GOTO_BASE
+
+
+def test_apple_position_is_refined_before_the_pick():
+    m = make_mission()
+    x, y, yaw = at_search_point(m)
+    apple = (TREES[0][0] - 1.0, TREES[0][1])
+    confirm(m, (apple[0] + 0.05, apple[1]))
+    pose = in_front_of((apple[0] + 0.05, apple[1]))
+    m.step(pose, 0.5)
+    look_again(m, pose, apple, 0.5)
+    assert m.arm.goal == pytest.approx(apple)
+
+
+def test_apple_seen_too_far_from_the_zone_is_approached_again():
+    m = make_mission()
+    at_search_point(m)
+    apple = (TREES[0][0] - 1.0, TREES[0][1])
+    confirm(m, apple)
+    pose = in_front_of((apple[0] - 0.09, apple[1]))
+    m.step(in_front_of(apple), 0.5)
+    m.arm.look(0.5)
+    look_again(m, pose, apple, 0.5)
+    assert not m.arm.busy and m.step(pose, 1.8)[0] > 0.0
+
+
+def test_apple_no_longer_there_is_forgotten():
+    m = make_mission()
+    at_search_point(m)
+    apple = (TREES[0][0] - 1.0, TREES[0][1])
+    confirm(m, apple)
+    pose = in_front_of(apple)
+    m.step(pose, 0.5)
+    m.step(pose, 2.0)
+    assert m.state == PICK
+    m.step(pose, 2.5)
+    assert m.state == SEARCH and not m.tracker.tracks and m.stats.failed == 0
+
+
+def test_missed_apple_is_tried_again_then_given_up():
+    m, pose, apple = picking_mission(max_misses=2)
+    m.on_pick_done(False, 10.0)
+    assert m.state == SEARCH and m.stats.missed == 1 and m.stats.failed == 0
+    confirm_at = [10.1, 10.2]
+    for t in confirm_at:
+        m.on_detections([apple], t)
+    m.step(pose, 10.3)
+    assert m.state == PICK
+    m.step(pose, 10.4)
+    look_again(m, pose, apple, 10.4)
+    m.on_pick_done(False, 20.0)
+    assert m.stats.missed == 2 and m.stats.failed == 1
+    m.on_detections([apple], 20.1)
+    m.on_detections([apple], 20.2)
+    assert not m.tracker.confirmed()
 
 
 def test_basket_full_goes_to_base_unloads_and_returns_to_same_tree():
@@ -248,37 +319,57 @@ def _chassis_hits(pose, crates):
     return False
 
 
-def run_world(apples, trees=TREES, capacity=10, max_time=1500.0, dt=0.1, footprint=FOOTPRINT,
-              crates=(), **params):
-    """Unicycle robot + fake detector + magic gripper driven by the mission until DONE.
+class FakeBasket:
+    def __init__(self, capacity):
+        self.capacity, self.count, self.total_unloaded = capacity, 0, 0
 
-    `crates` are unknown to the mission: they block the robot, which only feels the bump.
+    def unload(self):
+        n, self.count = self.count, 0
+        self.total_unloaded += n
+        return n
+
+
+def run_world(apples, trees=TREES, capacity=10, max_time=3000.0, dt=0.1, footprint=FOOTPRINT,
+              crates=(), miss=(), **params):
+    """Unicycle robot + fake detector + fake arm driven by the mission until DONE.
+
+    The arm takes 7 s, and picks an apple less than 3 cm from the place it was given. It misses its picks number
+    `miss` and pushes the apple 25 cm away. `crates` are unknown to the mission: they block the robot, which only feels
+    the bump.
     """
     m = Mission(trees, DEPOT, MissionParams(loops=1, **params))
-    basket = Basket(capacity)
+    basket = FakeBasket(capacity)
     remaining = dict(apples)
-    pose, t, dist, min_trunk = (0.0, 0.0, 0.0), 0.0, 0.0, math.inf
+    pose, t, min_trunk = (0.0, 0.0, 0.0), 0.0, math.inf
+    arm_since, picks = None, 0
     while m.state != DONE and t < max_time:
         m.on_detections([xy for xy in remaining.values() if _visible(pose, xy, footprint)], t)
         v, w = m.step(pose, t)
         if m.unload_requested:
             m.on_unloaded(basket.unload())
             m.on_basket_full(False)
+        if m.arm.busy:
+            assert (v, w) == (0.0, 0.0)
+            arm_since = t if arm_since is None else arm_since
+            if t - arm_since > 7.0:
+                assert pick_error(*pose, *m.arm.goal) < 0.12        # half side of the pick zone
+                name = min(remaining, key=lambda n: math.dist(remaining[n], m.arm.goal))
+                assert math.dist(remaining[name], m.arm.goal) < 0.03
+                if picks in miss:
+                    remaining[name] = (remaining[name][0] + 0.25, remaining[name][1])
+                else:
+                    remaining.pop(name)
+                    basket.count += 1
+                m.on_pick_done(picks not in miss, t)
+                m.on_basket_full(basket.count >= capacity)
+                arm_since, picks = None, picks + 1
         x, y, yaw = pose
         moved = (x + v * math.cos(yaw) * dt, y + v * math.sin(yaw) * dt, wrap_angle(yaw + w * dt))
         if _chassis_hits(moved, crates):
             m.on_bump(t)
         else:
             pose = moved
-        dist += abs(v) * dt
         min_trunk = min(min_trunk, min(math.dist(pose[:2], tr) for tr in trees))
-        g = gripper_position(*pose, 0.46)
-        name = apple_in_reach(g, remaining, 0.07)
-        if name is not None and not basket.full:
-            xy = remaining.pop(name)
-            basket.add()
-            m.on_picked(xy)
-            m.on_basket_full(basket.full)
         t += dt
     return m, basket, remaining, t, min_trunk
 
@@ -301,6 +392,12 @@ def test_full_mission_picks_and_unloads_all_apples():
     assert not remaining
     assert basket.total_unloaded == len(apples) == m.stats.unloaded
     assert min_trunk > 0.44
+
+
+def test_full_mission_finds_again_the_apples_the_arm_pushed():
+    apples = ring_apples(TREES, per_tree=6)
+    m, basket, remaining, t, _ = run_world(apples, capacity=20, miss=(1, 4, 5))
+    assert m.state == DONE and not remaining and m.stats.missed == 3 and m.stats.failed == 0
 
 
 def test_full_mission_with_small_basket_unloads_mid_loop():
@@ -330,13 +427,14 @@ def test_full_mission_on_generated_orchard():
 
 def test_coverage_search_is_faster_and_misses_nothing():
     trees = [(4.0, 4.0), (10.0, 4.0), (10.0, 10.0)]
+    driving = {True: 0.0, False: 0.0}
     for seed in range(3):
         apples = ring_apples(trees, per_tree=6, seed=seed)
-        fast = run_world(apples, trees=trees, capacity=20)
-        slow = run_world(apples, trees=trees, capacity=20, coverage=False)
-        for m, _, remaining, t, _ in (fast, slow):
+        for coverage in driving:
+            m, _, remaining, t, _ = run_world(apples, trees=trees, capacity=20, coverage=coverage)
             assert m.state == DONE and not remaining, f'seed {seed}: {len(remaining)} left'
-        assert fast[3] < 0.9 * slow[3], f'seed {seed}: {fast[3]:.0f} s vs {slow[3]:.0f} s'
+            driving[coverage] += t - 7.0 * len(apples)       # the arm takes the same time in both
+    assert driving[True] < 0.95 * driving[False], driving
 
 
 @pytest.mark.parametrize('seed', [1, 6, 11, 2024])
@@ -547,16 +645,16 @@ def test_view_next_to_a_known_obstacle_is_dropped():
     next_view = m.order[m.k + 1]
     m.obstacles.append(next_view[:2])
     m.k += 1
-    assert not m._skip_covered()
+    assert not m.views.skip_covered(m.tree)
     assert m.order[m.k] != next_view
 
 
 def test_blocked_search_point_is_not_the_entry_of_a_tree():
     m = make_mission()
     m._pose = (0.0, 0.0, 0.0)
-    entry = m._closest_search_index(0, (0.0, 0.0))
+    entry = m.views.closest_index(0, (0.0, 0.0))
     m.obstacles.append(m.search_point(0, entry))
-    assert m._closest_search_index(0, (0.0, 0.0)) != entry
+    assert m.views.closest_index(0, (0.0, 0.0)) != entry
 
 
 def test_apple_kept_after_a_first_bump_then_given_up():
@@ -640,7 +738,7 @@ def test_full_mission_goes_around_unknown_crates():
     crates = [(TREES[0][0] / 2, TREES[0][1] / 2, 0.25), (tx, ty - 1.9, 0.2)]
     crates = [c for c in crates if all(_clear(c, a) for a in apples.values())]
     assert crates
-    m, basket, remaining, t, _ = run_world(apples, crates=crates, max_time=2500.0)
+    m, basket, remaining, t, _ = run_world(apples, crates=crates, max_time=4000.0)
     assert m.state == DONE and not remaining
     assert m.stats.bumps >= 1 and m.stats.obstacles >= 1
 
@@ -669,7 +767,7 @@ def _wall(n):
 def test_full_mission_gets_past_a_long_wall():
     trees = [(4.0, 4.0)]
     apples = ring_apples(trees, per_tree=3)
-    m, basket, remaining, t, _ = run_world(apples, trees=trees, crates=_wall(5), max_time=1500.0)
+    m, basket, remaining, t, _ = run_world(apples, trees=trees, crates=_wall(5), max_time=3000.0)
     assert m.state == DONE and not remaining
     assert m.stats.bumps >= 2 and m.stats.trees_skipped == 0
 
@@ -677,7 +775,7 @@ def test_full_mission_gets_past_a_long_wall():
 def test_long_wall_costs_few_bumps():
     trees = [(4.0, 4.0)]
     apples = ring_apples(trees, per_tree=3)
-    m, basket, remaining, t, _ = run_world(apples, trees=trees, crates=_wall(8), max_time=1500.0)
+    m, basket, remaining, t, _ = run_world(apples, trees=trees, crates=_wall(8), max_time=3000.0)
     assert m.state == DONE and not remaining
     assert m.stats.bumps <= 6 and m.stats.trees_skipped == 0
 
@@ -687,5 +785,5 @@ def test_tree_walled_in_is_left_out_and_the_mission_ends():
     apples = ring_apples(trees, per_tree=3)
     # Ring of crates, 3 m around the trunk.
     crates = [(4.0 + 3.0 * math.cos(i * 0.1), 4.0 + 3.0 * math.sin(i * 0.1), 0.15) for i in range(63)]
-    m, basket, remaining, t, _ = run_world(apples, trees=trees, crates=crates, max_time=2500.0)
+    m, basket, remaining, t, _ = run_world(apples, trees=trees, crates=crates, max_time=4000.0)
     assert m.state == DONE and m.stats.trees_skipped == 1 and len(remaining) == 3

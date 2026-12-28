@@ -17,6 +17,7 @@
   <exec_depend>applepic_gazebo</exec_depend>
   <exec_depend>applepic_perception</exec_depend>
   <exec_depend>applepic_mission</exec_depend>
+  <exec_depend>applepic_skills</exec_depend>
   <exec_depend>rviz2</exec_depend>
 
   <test_depend>python3-pytest</test_depend>

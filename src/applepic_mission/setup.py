@@ -29,7 +29,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
-            'gripper = applepic_mission.gripper:main',
+            'basket = applepic_mission.basket_node:main',
             'mission = applepic_mission.mission_node:main',
             'mission_viz = applepic_mission.mission_viz:main',
         ],

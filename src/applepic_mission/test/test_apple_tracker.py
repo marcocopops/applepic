@@ -34,18 +34,17 @@ def test_out_of_view_tracks_are_kept():
     assert len(tr.confirmed()) == 1
 
 
-def test_picked_track_is_not_recreated_and_nearest_skips_it():
+def test_nearest_skips_removed_and_failed_tracks():
     tr = AppleTracker()
     for _ in range(2):
         tr.update([(1.0, 0.0), (2.0, 0.0)])
     first = tr.nearest(0.0, 0.0)
     assert (first.x, first.y) == (1.0, 0.0)
-    tr.mark_picked(first.id)
-    tr.update([(1.02, 0.0)])          # stale detection of the picked apple
-    assert len(tr.tracks) == 2
+    tr.remove(first.id)
     assert tr.nearest(0.0, 0.0).x == 2.0
     tr.mark_failed(tr.nearest(0.0, 0.0).id)
-    assert tr.nearest(0.0, 0.0) is None
+    tr.update([(2.02, 0.0)])          # given up: seen again, but not a new apple
+    assert len(tr.tracks) == 1 and tr.nearest(0.0, 0.0) is None
 
 
 def test_tracks_follow_map_shift():

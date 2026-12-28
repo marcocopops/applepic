@@ -30,7 +30,7 @@ def evaluate(stats, manifest, picked, models, sim_s, wall_s, min_ratio, sim_limi
 
     stats:     last /mission/stats dict (state, picked, unloaded, failed, distance_m, ...)
     manifest:  names of all apples spawned in the world
-    picked:    apple names reported by the gripper on /basket/picked
+    picked:    apple names reported by the basket sensor on /basket/picked
     models:    model names currently in gz (empty if the query failed)
     sim_s:     simulated seconds since the mission started; wall_s: wall seconds
     min_ratio: required fraction of manifest apples unloaded at the depot
@@ -58,6 +58,7 @@ def evaluate(stats, manifest, picked, models, sim_s, wall_s, min_ratio, sim_limi
         'apples_unloaded': unloaded,
         'unloaded_ratio': round(ratio, 3),
         'min_ratio': min_ratio,
+        'picks_missed': int(stats.get('missed', 0)),
         'pick_failures': int(stats.get('failed', 0)),
         'distance_m': float(stats.get('distance_m', 0.0)),
         'sim_time_s': round(sim_s, 1),

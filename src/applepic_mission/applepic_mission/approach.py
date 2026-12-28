@@ -1,10 +1,9 @@
-"""Pure-Python approach controller: bring a gripper mounted ahead of the base onto a point.
+"""Pure-Python approach controller: stop with a target at a fixed place in front of the robot.
 
-The gripper sits `offset` m ahead of the base on its x axis, so it reaches the target when the
-robot faces the target at a distance `offset`. The robot rotates in place until roughly aligned,
-then creeps forward (steering) and stops `offset` m short; it backs up if it overshot. A target
-beside or under the chassis is first driven away from: rotating over it would run the front caster
-onto the apple (the squeezed apple gets launched by the physics engine).
+That place is the middle of the ground square where the arm picks, `ahead` m ahead of the base and `left` m to its left.
+The robot rotates in place until driving straight would bring the target there, then creeps forward (steering); it backs
+up if it went too far. A target beside or under the chassis is first driven away from: rotating over it would run the
+front caster onto the apple.
 """
 import math
 from dataclasses import dataclass
@@ -15,15 +14,16 @@ from applepic_navigation.route import segment_clearance
 
 @dataclass
 class ApproachParams:
-    offset: float = 0.46           # m, gripper ahead of base_footprint
+    ahead: float = 0.66            # m, middle of the pick zone of the arm (learning/applepic_learning/mount.py)
+    left: float = 0.20             # m
     max_linear: float = 0.25       # m/s
     min_linear: float = 0.04       # m/s
     max_angular: float = 0.8       # rad/s
     k_linear: float = 0.8          # 1/s
     k_angular: float = 2.0         # 1/s
     rotate_threshold: float = 0.2  # rad: above this, rotate in place
-    tolerance: float = 0.03        # m, gripper-to-target distance considered reached
-    turn_clearance: float = 0.1    # m, beyond `offset`, needed to rotate in place toward a target
+    tolerance: float = 0.03        # m, distance between the target and its place considered reached
+    turn_distance: float = 0.56    # m, a closer target could be hit by the robot rotating in place
     backup_linear: float = 0.15    # m/s, backing away from a target too close to turn toward
 
 
@@ -37,29 +37,35 @@ def _clip(v, limit):
     return max(-limit, min(limit, v))
 
 
-def gripper_error(x, y, yaw, tx, ty, offset):
-    """Distance between the gripper and the target point."""
-    gx, gy = x + offset * math.cos(yaw), y + offset * math.sin(yaw)
-    return math.hypot(tx - gx, ty - gy)
+def pick_error(x, y, yaw, tx, ty, params=ApproachParams()):
+    """Distance between the target and the middle of the pick zone."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    return math.hypot(x + params.ahead * c - params.left * s - tx, y + params.ahead * s + params.left * c - ty)
+
+
+def _side_angle(dist, params):
+    """Bearing of a target at `dist` that ends at `left` when the robot drives straight."""
+    return math.asin(min(1.0, params.left / dist))
 
 
 def approach_command(x, y, yaw, tx, ty, params=ApproachParams()):
-    """Return (linear, angular, reached) to bring the gripper onto the target (tx, ty)."""
-    if gripper_error(x, y, yaw, tx, ty, params.offset) < params.tolerance:
+    """Return (linear, angular, reached) to bring the target (tx, ty) to the pick zone."""
+    if pick_error(x, y, yaw, tx, ty, params) < params.tolerance:
         return 0.0, 0.0, True
     dx, dy = tx - x, ty - y
     dist = math.hypot(dx, dy)
-    along = dist - params.offset            # remaining travel; < 0 means overshoot
-    err = wrap_angle(math.atan2(dy, dx) - yaw)
-    if dist < 0.5 * params.offset:
+    bearing = wrap_angle(math.atan2(dy, dx) - yaw)
+    if dist < 0.5 * params.ahead:
         # Target is under the chassis (should not happen): just back up straight.
         return -params.min_linear, 0.0, False
+    along = math.sqrt(dist ** 2 - params.left ** 2) - params.ahead     # remaining travel; < 0: too far
+    err = wrap_angle(bearing - _side_angle(dist, params))
     angular = _clip(params.k_angular * err, params.max_angular)
     if abs(err) > params.rotate_threshold:
-        if dist < params.offset + params.turn_clearance:
+        if dist < params.turn_distance:
             # Too close to turn toward: drive straight away from it first (backward if it is in
             # front of the base, forward if behind).
-            return math.copysign(params.backup_linear, -math.cos(err)), 0.0, False
+            return math.copysign(params.backup_linear, -math.cos(bearing)), 0.0, False
         return 0.0, angular, False
     speed = min(params.max_linear, params.k_linear * abs(along))
     speed = max(speed, params.min_linear)
@@ -67,14 +73,16 @@ def approach_command(x, y, yaw, tx, ty, params=ApproachParams()):
     return linear, angular, False
 
 
-def approach_stop(xy, target, offset):
-    """Where the base stops when it drives straight from xy to put the gripper on `target`; None if
-    it already stands on the target."""
+def approach_stop(xy, target, params=ApproachParams()):
+    """Where the base stops when it drives straight from xy to bring `target` to the pick zone; None if
+    the target is too close for that."""
     (x, y), (tx, ty) = xy, target
     d = math.hypot(tx - x, ty - y)
-    if d < 1e-6:
+    if d <= params.left:
         return None
-    return tx - offset * (tx - x) / d, ty - offset * (ty - y) / d
+    heading = math.atan2(ty - y, tx - x) - _side_angle(d, params)
+    along = math.sqrt(d ** 2 - params.left ** 2) - params.ahead
+    return x + along * math.cos(heading), y + along * math.sin(heading)
 
 
 def approach_is_clear(xy, stop, trunk, obstacles, params):
