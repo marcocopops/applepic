@@ -11,6 +11,7 @@ RESETS = Path(__file__).parents[2] / 'logs' / 'm17_resets.pt'   # written by scr
 DIAMETERS = tuple(np.round(np.arange(0.060, 0.0901, 0.005), 3).tolist())   # world i gets size i modulo 7
 MASS_RANGE = (0.120, 0.250)              # kg
 PAD_FRICTION_RANGE = (0.8, 1.2)          # apple on the rubber finger pads (D28)
+ROBUST_PAD_FRICTION_RANGE = (0.6, 1.3)   # M18
 GROUND_FRICTION_RANGE = (0.3, 0.8)
 ROLLING_FRICTION_RANGE = (0.002, 0.008)  # m, resistance of grass to a rolling apple
 TORSIONAL_FRICTION_RANGE = (0.001, 0.005)

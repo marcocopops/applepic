@@ -52,7 +52,7 @@ def play(checkpoint: Path, task: str, presets: str, recording: Path) -> None:
     command = [
         str(Path(sys.executable).parent / 'isaaclab'), 'play', '--rl_library', 'rsl_rl', '--task', task,
         '--num_envs', str(NUM_ENVS), '--checkpoint', str(checkpoint), '--visualizer', 'none',
-        '--external_callback', 'check_onnx.record', f'presets={presets}']
+        '--external_callback', 'check_onnx.record', *([f'presets={presets}'] if presets else [])]
     result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=600)
     if not recording.exists():
         sys.exit(f'FAIL: nothing recorded, isaaclab play exit code {result.returncode}\n'
@@ -63,7 +63,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--checkpoint', type=Path, required=True)
     parser.add_argument('--task', default='IsaacTutorial-Place-Vial-SO101')
-    parser.add_argument('--presets', default='newton_mjwarp')
+    parser.add_argument('--presets', default='newton_mjwarp', help="'' for our tasks, which have none")
     parser.add_argument('--output', type=Path, help='also write the results as JSON')
     args = parser.parse_args()
 

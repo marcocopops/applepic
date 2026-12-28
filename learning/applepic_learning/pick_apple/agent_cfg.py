@@ -9,3 +9,8 @@ from isaaclab_tutorial.tasks.place_vial.config.so101.agents.rsl_rl_ppo_cfg impor
 class PickApplePPORunnerCfg(SO101StatePPORunnerCfg):
     max_iterations = 800
     experiment_name = 'pick_apple_state'
+
+
+@configclass
+class RobustPickApplePPORunnerCfg(PickApplePPORunnerCfg):
+    experiment_name = 'pick_apple_robust'

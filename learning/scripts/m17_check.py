@@ -30,6 +30,7 @@ def quantiles(values, decimals=2):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--policy', type=Path, required=True, help='TorchScript export of isaaclab play')
+    parser.add_argument('--robust', action='store_true', help='with the perturbations of M18')
     parser.add_argument('--num_envs', type=int, default=1024)
     parser.add_argument('--substeps', type=int, default=4, help='physics steps per 1/120 s')
     parser.add_argument('--friction', type=float, nargs=2, help='range of the friction of the pads on the apple')
@@ -41,8 +42,9 @@ def main():
 
     from applepic_learning.pick_apple import mdp, world
     from applepic_learning.pick_apple.env_cfg import PickAppleEnvCfg
+    from applepic_learning.pick_apple.robust_cfg import RobustPickAppleEnvCfg
 
-    cfg = PickAppleEnvCfg()
+    cfg = RobustPickAppleEnvCfg() if args.robust else PickAppleEnvCfg()
     cfg.scene.num_envs, cfg.sim.device, cfg.seed = args.num_envs, args.device or 'cuda:0', 11
     cfg.sim.physics.num_substeps = args.substeps
     cfg.events.pick.params.update(recorded_share=0.0, fixed_starts=True)
@@ -56,7 +58,6 @@ def main():
         observations, _ = env.reset()
         t = mdp.task(env)
         data = t.robot.data
-        stiffness, damping = data.joint_stiffness.torch[0, t.joints], data.joint_damping.torch[0, t.joints]
         limit = data.joint_effort_limits.torch[0, t.joints]
         n, device = env.num_envs, env.device
         opened = torch.ones(n, dtype=torch.bool, device=device)
@@ -78,6 +79,7 @@ def main():
             # Environments that just ended were reset: leave them out.
             live = opened & ~(terminated | timeout)
             held = live & t.grasped & fixed & moving & (position[:, 2] > 0.10)
+            stiffness, damping = data.joint_stiffness.torch[:, t.joints], data.joint_damping.torch[:, t.joints]
             torque = (stiffness * (mdp.joint_target(env) - t.joint_pos())
                       - damping * data.joint_vel.torch[:, t.joints]).clamp(-limit, limit).abs()
             if live.any():
@@ -115,7 +117,7 @@ def main():
         share = 100 / limit
         result = {
             'episodes': n, 'physics_hz': 120 * args.substeps, 'friction': args.friction or 'training range',
-            'success_rate': round(won.float().mean().item(), 4),
+            'robust': args.robust, 'success_rate': round(won.float().mean().item(), 4),
             'peak_torque_percent': dict(zip(so101.JOINTS, (torque_peak * share).round(decimals=1).tolist())),
             'mean_torque_holding_percent': dict(zip(
                 so101.JOINTS, (torque_sum / held_steps * share).round(decimals=1).tolist())),
