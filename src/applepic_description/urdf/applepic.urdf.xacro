@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!--
   ApplePic: mower-style differential-drive base (~0.60 x 0.45 m) with a ground-facing
-  front camera, a basket (visual only) and an SO-101 arm on the front left corner (so101.xacro).
+  front camera, a basket and an SO-101 arm on the front left corner (so101.xacro).
   Frames: base_footprint (ground) -> base_link -> wheels / caster / basket, camera, arm_base_link -> ... -> gripper_link.
   The "magic" picking point (0.46 m ahead of base_footprint) is a parameter of the gripper and mission nodes.
 -->
@@ -164,13 +164,17 @@
     <collision><surface><contact><collide_bitmask>0x01</collide_bitmask></contact></surface></collision>
   </gazebo>
 
-  <!-- Basket just behind the mast, open box of learning/applepic_learning/mount.py (visual only: apples are counted) -->
+  <!-- Basket just behind the mast, open box of learning/applepic_learning/mount.py: the arm drops the apples in it -->
   <xacro:macro name="basket_part" params="x y z sx sy sz">
     <visual>
       <origin xyz="${x} ${y} ${z}"/>
       <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
       <material name="basket_brown"/>
     </visual>
+    <collision>
+      <origin xyz="${x} ${y} ${z}"/>
+      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
+    </collision>
   </xacro:macro>
   <link name="basket_link">
     <xacro:basket_part x="0" y="0" z="${basket_wall / 2}" sx="${basket_length}" sy="${basket_width}" sz="${basket_wall}"/>
@@ -195,6 +199,9 @@
       <geometry><box size="0.03 0.03 ${camera_z - base_z - base_height / 2}"/></geometry>
       <material name="grey"/>
     </visual>
+    <collision>
+      <geometry><box size="0.03 0.03 ${camera_z - base_z - base_height / 2}"/></geometry>
+    </collision>
   </link>
   <joint name="mast_joint" type="fixed">
     <parent link="base_link"/>
@@ -208,6 +215,9 @@
       <geometry><box size="0.04 0.08 0.04"/></geometry>
       <material name="black"/>
     </visual>
+    <collision>
+      <geometry><box size="0.04 0.08 0.04"/></geometry>
+    </collision>
   </link>
   <joint name="camera_joint" type="fixed">
     <parent link="base_footprint"/>
@@ -303,6 +313,31 @@
     </sensor>
   </gazebo>
 
+  <!-- Fingers of the arm: which apple each one touches (applepic_skills/apple_holder.py). They collide with the rest of
+       the robot, and the moving finger with an apple attached to the gripper. -->
+  <xacro:macro name="finger_collisions" params="name count">
+    <xacro:if value="${count > 0}">
+      <xacro:finger_collisions name="${name}" count="${count - 1}"/>
+      <!-- names given by gz when it reads the URDF -->
+      <collision>${name}_link_fixed_joint_lump__${name}_${count - 1}_collision${'' if count == 1 else '_%d' % (count - 1)}</collision>
+    </xacro:if>
+  </xacro:macro>
+  <xacro:macro name="finger_contact" params="name colliders finger">
+    <gazebo reference="${name}_link">
+      <sensor name="${finger}_contact" type="contact">
+        <always_on>1</always_on>
+        <update_rate>100</update_rate>
+        <contact>
+          <xacro:finger_collisions name="${name}" count="${colliders}"/>
+          <topic>/gripper/${finger}_contact</topic>
+        </contact>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+  <xacro:finger_contact name="gripper" colliders="7" finger="fixed"/>
+  <xacro:finger_contact name="moving_jaw_so101_v1" colliders="9" finger="moving"/>
+  <gazebo><self_collide>true</self_collide></gazebo>
+
   <!-- Bumper: contact sensor on the chassis, its bumper strip and the arm base, all lumped into base_footprint.
        Not on the wheels: they always touch the ground, which would flood the topic at the physics rate. -->
   <gazebo reference="base_link">
@@ -346,6 +381,8 @@
     </plugin>
     <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
       <topic>joint_states</topic>
+      <!-- the arm policy renews its joint targets at 120 Hz (a multiple of 1 ms here); 1 kHz, the default, drowns Python -->
+      <update_rate>125</update_rate>
     </plugin>
     <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
       <parameters>$(arg arm_controllers)</parameters>

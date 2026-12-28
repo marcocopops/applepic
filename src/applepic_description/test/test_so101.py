@@ -98,3 +98,19 @@ def test_bumper_names_match_the_order_of_the_collisions(robot):
     prefix = 'base_footprint_fixed_joint_lump__'
     assert watched == [f'{prefix}base_link_collision', f'{prefix}bumper_strip_collision_1',
                        f'{prefix}arm_guard_collision_2']
+
+
+def test_finger_sensors_watch_every_collider(robot):
+    for finger, name, count in (('fixed', 'gripper', 7), ('moving', 'moving_jaw_so101_v1', 9)):
+        colliders = [c.get('name') for c in robot.findall(f"link[@name='{name}_link']/collision")]
+        assert colliders == [f'{name}_{i}' for i in range(count)]
+        watched = [c.text for c in robot.findall(f".//sensor[@name='{finger}_contact']/contact/collision")]
+        assert watched == [f'{name}_link_fixed_joint_lump__{c}_collision' + (f'_{i}' if i else '')
+                           for i, c in enumerate(colliders)]
+
+
+def test_finger_boxes_lie_on_the_contact_face(robot):
+    # Inner face of the fixed finger tip, as the policy knows it (fixed_jaw_x in learning/policies/pick_apple_robust.json).
+    tip = robot.find("link[@name='gripper_link']/collision[@name='gripper_3']")
+    centre, depth = (float(tip.find(path).get(key).split()[0]) for path, key in (('origin', 'xyz'), ('geometry/box', 'size')))
+    assert abs(centre + depth / 2 - -0.0088) < 2e-4
