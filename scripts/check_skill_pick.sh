@@ -11,7 +11,7 @@ mkdir -p "$OUT" && rm -f "$OUT"/pick_*.npz "$OUT"/truth.npz "$OUT"/result.json
 OUT=$(realpath "$OUT")
 # Own ROS and gz networks: another simulation on this computer must not mix with this one. To run several of these checks
 # at the same time, give each its own ROS_DOMAIN_ID (0 to 101) and OUT.
-export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-77} GZ_PARTITION="skill_pick_$$"
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-77} GZ_PARTITION=${GZ_PARTITION:-skill_pick_$$}
 python3 scripts/check_skill_pick.py --write-world "$OUT/world.sdf" || exit 1
 set -m
 { ros2 launch applepic_bringup sim.launch.py headless:=true world:="$OUT/world.sdf" &

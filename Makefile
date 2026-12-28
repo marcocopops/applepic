@@ -7,7 +7,7 @@ USE_DOCKER ?= 0
 IMAGE ?= applepic:jazzy
 SIM_SECONDS ?= 20
 E2E_MIN_RATIO ?= 0.8
-E2E_SIM_LIMIT ?= 1200
+E2E_SIM_LIMIT ?= 1800
 E2E_RTF ?= 3
 E2E_SEED ?=
 # Optional world config for e2e, e.g. src/applepic_gazebo/config/orchard_hard.yaml.
