@@ -86,6 +86,6 @@ stateDiagram-v2
   apples must really be gone from the world, and the deposited count must match.
 
 ## Known simplifications
-- Picking is magic: no arm, no grasp physics, and the gripper uses the ground-truth pose (D7).
+- Picking is magic: the SO-101 arm stays folded, no grasp physics, and the gripper uses the ground-truth pose (D7).
 - Flat ground, plain colours, fixed lighting, tree positions known in advance.
 - Navigation is a home-made controller, EKF and A*, because Nav2 and `robot_localization` were not installed.

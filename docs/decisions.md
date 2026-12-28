@@ -223,3 +223,14 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
   the last camera measurement and a running average of 10, in the gripper frame once the apple is held. The critic keeps the exact values.
 - **Rejected:** a policy with memory (cannot continue the M17 one); training from scratch (longer).
 - **Limit:** one training seed; 0.775 success with physics at 960 Hz; the averaging must be reproduced on the robot (M21).
+
+## D31 — SO-101 arm in Gazebo (M20, 2026-12-28)
+- **Context:** the Gazebo arm must move like the one the policy was trained with, and must not disturb the current mission.
+- **Decision:** official SO-ARM100 URDF (commit 141aea7, Apache-2.0) with two changes to match the Isaac Lab asset: base frame, and zero of the
+  wrist roll (2.79° apart). The match is tested on stored poses. One position controller for the six joints. White arm, so that the red
+  apple detector ignores it. The arm base is part of the bumper.
+- **Camera:** folded, the moving arm is out of the image. The fixed base hides the bottom left corner, 0.4 % of the ground in view:
+  `coverage.py` no longer counts that corner (2.2 % of the image area it used) as seen.
+- **Rejected:** converting the Isaac Lab asset (the comparison would prove nothing); moving the mount (the policy was trained with it).
+- **Limit:** the simulated servos follow a target almost perfectly, unlike the ones of the training, which bend under load: a sim-to-sim
+  difference to handle in M21. Only the fingers and the base collide. On the real arm, check the zero of the wrist roll.

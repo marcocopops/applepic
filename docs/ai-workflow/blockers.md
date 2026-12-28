@@ -1,7 +1,7 @@
 # Blockers and unexplained issues
 
 ## Waiting for the human
-- Choice between M19 (optional wrist camera) and M20 (human gate in `KICKOFF.md`). The human accepted the M16 GO on 2026-12-28: 12 V servos and rubber finger pads.
+- Start of M21 (human gate in `KICKOFF.md`). M19 (wrist camera) is optional and not done. The human accepted the M16 GO on 2026-12-28: 12 V servos and rubber finger pads.
 
 ## Unexplained, not being worked on
 - **M18 policy weaker with finer physics:** 0.775 success at 960 Hz instead of 0.923 at 480 Hz, all perturbations on. The M17 policy lost

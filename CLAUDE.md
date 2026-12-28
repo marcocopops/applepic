@@ -19,7 +19,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - Pose for all nodes: `/localization/odom` (`map` frame) + TF `map → odom → base_footprint`, published by
   `localizer` (`localization:=truth`: truth + identity; `gps`: EKF on GPS + wheels + gyro).
   Only the magic gripper reads `/odom` (ground truth).
-- gz_ros2_control and ros2_controllers are installed (needed from M20). Isaac Lab lives in `learning/.venv` only.
+- Arm: SO-101 on the front left corner (`so101.xacro`, D31), joint targets [rad] on `/arm_controller/commands` (gz_ros2_control), folded at start;
+  its joints are in `/joint_states`. `gripper_link` is the arm's; the magic picking point is a parameter (`offset`, 0.46 m). Isaac Lab lives in `learning/.venv` only.
   Not installed: MoveIt, Nav2 and robot_localization (out of scope).
 
 ## Commands
@@ -28,6 +29,7 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
 - `make world`: regenerate the orchard SDF world from the YAML config
 - `make sim-headless`: run the headless sim for `SIM_SECONDS` (default 20)
 - `scripts/check_drive.sh [x y yaw]`: driving smoke test (cmd_vel → odom) + camera captures
+- `scripts/check_arm_control.sh [x y yaw]`: 5 joint targets sent to the arm, each within 2° + camera view of the folded arm
 - `scripts/check_perception.sh [x y yaw name min]`: headless HSV detection compared to the manifest + `artifacts/perception_<name>.png`
 - `ros2 launch applepic_bringup perception.launch.py x:=2.6 y:=4.0`: sim + `apple_detector` (`/apples/detections`, `/apples/debug_image`)
 - `make e2e [E2E_SEED=n]` / `scripts/e2e_mission.sh [min_ratio sim_limit rtf capacity wall_timeout seed]`: M7 headless end-to-end
@@ -67,7 +69,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   without a commit. Logs are `stream-json` in `logs/`.
 
 ## Layout
-- `src/applepic_description`: robot URDF/xacro
+- `src/applepic_description`: robot URDF/xacro, SO-101 meshes and arm controller settings; meshes and `test/so101_reference.json` are
+  made by `learning/scripts/m20_so101_model.py`
 - `src/applepic_gazebo`: world generator (orchard), SDF worlds, ros_gz bridge
 - `src/applepic_navigation`: `controller.py` (point following), `route.py` (path around trunks, A* around bump points),
   `gps.py` (ENU ↔ geodetic, GPS error model), `localization.py` (map → odom EKF, dead reckoning, `map_shift`), `gps_noise` and `localizer` nodes

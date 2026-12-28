@@ -128,8 +128,9 @@ and 3 pick attempts were given up.
 ## Project status and roadmap
 
 **What is simulated or simplified today**
-- **There is no arm yet.** Picking is "magic": when the gripper point is within 7 cm of an apple, using the
-  ground-truth pose, the apple is removed from the simulation.
+- **The arm does not pick yet.** An SO-101 arm is mounted and driven through ros2_control,
+  but it stays folded. Picking is "magic": when a point in front of the robot is within 7 cm of an apple, using
+  the ground-truth pose, the apple is removed from the simulation.
 - The wheels do not collide with apples, so the robot never pushes or crushes them.
 - The world is easy: flat ground, plain colors, fixed lighting, tree positions known in advance.
 - Navigation uses a home-made controller, EKF and A* rather than Nav2.
