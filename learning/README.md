@@ -71,6 +71,19 @@ env -u PYTHONPATH .venv/bin/isaaclab play --rl_library rsl_rl --task ApplePic-Pi
 env -u PYTHONPATH .venv/bin/python scripts/m17_check.py --policy "$(dirname "$CK")/exported/policy.pt" --visualizer none
 ```
 
+## Robust apple task (M18)
+Same commands as M17 with the task `ApplePic-Pick-Apple-SO101-Robust`. Its runs are in `logs/rsl_rl/pick_apple_robust/`.
+```bash
+# Training from the M17 policy: 32 min, 1.6 GB of VRAM, with a brief peak of 5.8 GB when it starts
+env -u PYTHONPATH timeout 90m .venv/bin/isaaclab train --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101-Robust \
+  --num_envs 4096 --seed 42 --max_iterations 600 --run_name m18 --visualizer none \
+  --checkpoint $(ls -d $PWD/logs/rsl_rl/pick_apple_state/*_m17b)/model_1098.pt
+
+CK=$(ls -d $PWD/logs/rsl_rl/pick_apple_robust/*_m18a)/model_1697.pt
+env -u PYTHONPATH .venv/bin/python scripts/m17_check.py --robust --policy "$(dirname "$CK")/exported/policy.pt" --visualizer none
+env -u PYTHONPATH .venv/bin/python scripts/check_onnx.py --checkpoint "$CK" --task ApplePic-Pick-Apple-SO101-Robust --presets ''
+```
+
 ## Arm on the chassis (M16)
 `applepic_learning/` holds the arm model (`so101.py`), the reach study (`reach.py`) and the chosen mount (`mount.py`).
 ```bash

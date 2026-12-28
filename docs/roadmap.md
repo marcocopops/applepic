@@ -42,6 +42,7 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 - **M15 ONNX export:** same actions as torch within 2.1e-6, 0.010 ms per step on the laptop CPU.
 - **M16 Payload and reach:** GO. Arm on a shelf at the front left corner (D28), 24 x 24 cm pick zone, most loaded joint at 49 % with 250 g; needs 12 V servos and rubber pads.
 - **M17 Apple pick task:** reach, grasp, drop in the basket, fold; 0.996 success over 1024 starts (D29), 6.4 s per apple, trained in 52 min.
+- **M18 Robust pick:** 0.924 success with camera, encoder and motor errors, 0.995 without; ONNX policy committed (D30). 0.775 at 960 Hz physics, unexplained.
 
 ## Next
 
@@ -56,7 +57,7 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 - [x] **M15** Policy exported to ONNX, same actions as torch, CPU inference under 5 ms.
 - [x] **M16** Payload and reach study of the SO-101 on the chassis with a 250 g apple: GO or NO-GO.
 - [x] **M17** Apple pick task, state-based: at least 90 % success in Isaac Lab.
-- [ ] **M18** Policy robust to perception and hardware error: at least 85 % success with all perturbations.
+- [x] **M18** Policy robust to perception and hardware error: at least 85 % success with all perturbations.
 - [ ] **M19** Wrist-camera student (optional): at least 75 % success.
 
 ### Sim-to-sim in Gazebo

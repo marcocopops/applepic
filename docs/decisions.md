@@ -216,3 +216,10 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
   evaluation counter (written for the vial and its rack); colliders on the whole arm (the tutorial has them on the gripper only: points of the links are tested against
   the boxes of the robot instead).
 - **Limit:** one training seed; the policy knows the exact apple position.
+
+## D30 — How the policy is made robust (M18, 2026-12-28)
+- **Context:** the M17 policy knows everything exactly; with camera, encoder and motor errors its success falls from 0.996 to 0.40.
+- **Decision:** continue its training with these errors, redrawn at every start. The observation keeps its size: exact values are replaced by
+  the last camera measurement and a running average of 10, in the gripper frame once the apple is held. The critic keeps the exact values.
+- **Rejected:** a policy with memory (cannot continue the M17 one); training from scratch (longer).
+- **Limit:** one training seed; 0.775 success with physics at 960 Hz; the averaging must be reproduced on the robot (M21).
