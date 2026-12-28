@@ -26,7 +26,7 @@ endif
 
 SETUP = source /opt/ros/$(ROS_DISTRO)/setup.bash && { [ -f install/setup.bash ] && source install/setup.bash || true; }
 
-.PHONY: build test e2e demo sim-headless world docker-image clean
+.PHONY: python-deps build test e2e demo sim-headless world docker-image clean
 
 build:
 	$(RUN) 'source /opt/ros/$(ROS_DISTRO)/setup.bash && colcon build --symlink-install'
@@ -48,6 +48,10 @@ world:
 
 sim-headless: build
 	$(RUN) '$(SETUP) && timeout $(SIM_SECONDS) ros2 launch applepic_bringup sim.launch.py headless:=true || [ $$? -eq 124 ]'
+
+# onnxruntime for the /pick action (not in the ROS distribution), in the repository folder.
+python-deps:
+	uv pip install --python /usr/bin/python3 --target .python-deps --no-deps onnxruntime==1.30.0
 
 docker-image:
 	docker build -t $(IMAGE) -f docker/Dockerfile .

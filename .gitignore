@@ -17,6 +17,7 @@ __pycache__/
 .pytest_cache/
 .coverage*
 .venv/
+.python-deps/
 
 # Learning project (Isaac Lab): clones, training outputs, checkpoints
 learning/third_party/

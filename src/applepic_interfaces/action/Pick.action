@@ -1,0 +1,9 @@
+# Pick the apple lying at this place and drop it in the basket. Ends with the arm folded, picked or not.
+geometry_msgs/PointStamped apple   # centre of the apple; frame_id must be base_footprint
+float32 diameter                   # m; 0 when unknown: 0.08
+---
+bool success                       # the robot believes the apple is in the basket
+string message
+float32 duration                   # s
+---
+string phase                       # reach, lift, carry or fold
