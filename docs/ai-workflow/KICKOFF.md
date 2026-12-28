@@ -85,7 +85,7 @@ speeding up the mission for its own sake, physical hardware (the human does it, 
 
 ## Roadmap
 
-**Human gate (temporary):** autonomous sessions stop after M16 (GO by its criterion, D28); the human decides when and how M17 starts. Create `STOP` containing "M16 done, M17 waits for the human" and end the session. The learning project uses Isaac Lab 3.1.0, not 3.0 (D27).
+**Human gate (temporary):** autonomous sessions stop after M17; the human decides when and how M18 starts. Create `STOP` containing "M17 done, M18 waits for the human" and end the session. The learning project uses Isaac Lab 3.1.0, not 3.0 (D27).
 
 M0 to M9 are done (see `docs/roadmap.md`). Each milestone below is validated headless.
 `e2e series` means `scripts/e2e_series.sh`, created by M10.

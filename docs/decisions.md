@@ -206,3 +206,13 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - **Rejected:** front centre (same reach, but the arm base hides part of the camera image and the basket is almost out of reach); shelf at
   20 cm (18 cm square); 7.4 V servos (the lift needs 104 % of their stall torque); longer jaws (not needed, a 9 cm apple fits).
 - **Limit:** the arm sticks out in front of the bumper, and the friction of a real apple on the pads has not been measured.
+
+## D29 — How the apple pick task is built (M17, 2026-12-28)
+- **Context:** the vial task of the tutorial moves too slowly for our distances, and its contact settings lose apples (M16).
+- **Decision:** motor torque capped at 2.94 N m (12 V servos) in the actuator, and larger action scales for speed. Training starts 80 % of
+  the time from poses recorded on a scripted pick played in the same environment. Apple size and bumps are fixed per world, position, mass
+  and pad friction change at every start. A cost on the release height keeps the drop gentle.
+- **Rejected:** capping the torque with the action scale, as the tutorial does (the elbow does not move); the tutorial's reset generator and
+  evaluation counter (written for the vial and its rack); colliders on the whole arm (the tutorial has them on the gripper only: points of the links are tested against
+  the boxes of the robot instead).
+- **Limit:** one training seed; the policy knows the exact apple position.

@@ -81,7 +81,8 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   `viz.py` + `mission_viz` node (demo RViz markers)
 - `src/applepic_bringup`: top-level launch files
 - `learning/`: Isaac Lab 3.1.0 project (D27; Newton, kit-less: no Isaac Sim application) for the grasping skill.
-  `applepic_learning/mount.py` holds the arm mount, basket and pick zone chosen in M16 (D28).
+  `applepic_learning/mount.py` holds the arm mount, basket and pick zone chosen in M16 (D28);
+  `applepic_learning/pick_apple/` is the training task `ApplePic-Pick-Apple-SO101` (M17, D29).
   Commands in `learning/README.md`, always with `env -u PYTHONPATH` (ROS paths leak into the uv environment).
   `uv`, Python 3.12, separate from the ROS workspace (`COLCON_IGNORE`). `third_party/`, `logs/`, `.venv/` and `*.pt` are
   ignored by git; only ONNX policies under 10 MB (`policies/`) and reports (`reports/`) are committed.

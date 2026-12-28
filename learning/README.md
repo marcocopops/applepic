@@ -1,8 +1,8 @@
 # ApplePic learning project
 
 Trains the grasping skill of the SO-101 arm in Isaac Lab 3.1 (Newton physics, no Isaac Sim application). It is a `uv` project separate
-from the ROS workspace. It runs NVIDIA's vial tutorial, unchanged, and
-the M16 study of the arm on the ApplePic chassis; the apple task comes with M17.
+from the ROS workspace. It holds our
+apple task (M17), the M16 study of the arm on the ApplePic chassis, and NVIDIA's vial tutorial, unchanged.
 
 Run everything from `learning/`. **Keep `env -u PYTHONPATH`** in a shell where ROS is sourced: ROS Python paths otherwise leak in.
 
@@ -48,6 +48,28 @@ env -u PYTHONPATH .venv/bin/python scripts/check_onnx.py --checkpoint "$CK"
 ```
 `isaaclab play` always exports the policy to `exported/` next to the checkpoint. The ONNX model is two files (`policy.onnx` and
 `policy.onnx.data`), and its actions must be clipped to [-1, 1]. Do not pass `--deterministic` (it breaks this scene).
+
+## Apple task (M17)
+```bash
+# Starting poses: 3 min, once
+env -u PYTHONPATH .venv/bin/python scripts/m17_resets.py --visualizer none
+
+# Training: 38 min, 1.7 GB of VRAM. Add --checkpoint <model.pt> to continue a run
+env -u PYTHONPATH timeout 90m .venv/bin/isaaclab train --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101 \
+  --num_envs 4096 --seed 42 --max_iterations 800 --run_name m17 --visualizer none
+
+CK=$(ls -d $PWD/logs/rsl_rl/pick_apple_state/*_m17b)/model_1098.pt
+# Watch four arms at real speed (Ctrl+C to stop)
+env -u PYTHONPATH .venv/bin/isaaclab play --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101 --num_envs 4 \
+  --checkpoint "$CK" --visualizer newton_gl --real-time
+
+# Success rate over 1024 fixed starts (line APPLEPIC_EVAL_RESULT)
+env -u PYTHONPATH .venv/bin/isaaclab play --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101 --num_envs 1024 \
+  --checkpoint "$CK" --visualizer none --external_callback applepic_learning.pick_apple.evaluation.count_episodes
+
+# Is it physical? Torques, release height, distance to the camera; --substeps 8 for finer physics
+env -u PYTHONPATH .venv/bin/python scripts/m17_check.py --policy "$(dirname "$CK")/exported/policy.pt" --visualizer none
+```
 
 ## Arm on the chassis (M16)
 `applepic_learning/` holds the arm model (`so101.py`), the reach study (`reach.py`) and the chosen mount (`mount.py`).
