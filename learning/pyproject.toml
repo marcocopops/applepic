@@ -1,3 +1,7 @@
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13"]
+build-backend = "uv_build"
+
 [project]
 name = "applepic_learning"
 version = "0.1.0"
@@ -13,13 +17,17 @@ dependencies = [
     "onnxruntime==1.30.0",
 ]
 
+# `isaaclab train --task ApplePic-...` finds our tasks through this entry point.
+[project.entry-points."isaaclab.tasks"]
+applepic_learning = "applepic_learning.pick_apple"
+
 [dependency-groups]
 dev = ["pytest>=8.3"]
 
 [tool.uv]
 # As in the tutorial.
 exclude-dependencies = ["orjson"]
-package = false
+package = true
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
 
 # The tutorial asks for the branch release/3.1.0; pin the commit of its own uv.lock (tutorial 6eaa89a) instead.
@@ -37,3 +45,7 @@ torchvision = { index = "pytorch-cu130" }
 name = "pytorch-cu130"
 url = "https://download.pytorch.org/whl/cu130"
 explicit = true
+
+[tool.uv.build-backend]
+module-name = "applepic_learning"
+module-root = ""

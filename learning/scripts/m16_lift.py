@@ -53,9 +53,9 @@ def solve(arm, q, target, diameter):
     return q, np.linalg.norm(error(q)[:, :3], axis=1)
 
 
-def grasp_pose(study, cell, diameter):
+def grasp_pose(study, cell, diameter, jaw_deg=None):
     """Collision-free pose around an apple at `cell`, whose motion to 10 cm above also stays collision-free."""
-    jaw = np.radians(OPEN_JAW[diameter])
+    jaw = np.radians(OPEN_JAW[diameter] if jaw_deg is None else jaw_deg)
     q, radius, bearing, torque = study.table(ARM_MOUNT, diameter, 0.0)
     pan = ARM_MOUNT.origin[:2] + reach.FORWARD[:2, :2] @ study.arm.joint_position[0, :2]
     offset = reach.FORWARD[:2, :2].T @ (np.asarray(cell) - pan)
