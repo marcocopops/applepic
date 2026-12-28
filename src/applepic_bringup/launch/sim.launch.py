@@ -8,7 +8,9 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import (
+    DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler)
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -90,7 +92,12 @@ def _setup(context):
                      'initial_yaw': float(LaunchConfiguration('yaw').perform(context))}],
         output='screen',
     )
-    nodes = [gz_sim, robot_state_publisher, spawn, bridge, arm_controller, localizer]
+    # A bridge that subscribes to /clock before gz advertises it often never receives it (8 starts out of 18 on a busy
+    # computer): no node gets the time and the robot never moves.
+    clock_ready = ExecuteProcess(
+        cmd=['bash', '-c', 'until timeout 5 gz topic -l 2>/dev/null | grep -qx /clock; do sleep 0.2; done'], name='clock_ready')
+    start_bridge = RegisterEventHandler(OnProcessExit(target_action=clock_ready, on_exit=[bridge]))
+    nodes = [gz_sim, robot_state_publisher, spawn, start_bridge, clock_ready, arm_controller, localizer]
     if localization == 'truth':
         # odom -> base_footprint from the ground truth (in gps mode the localizer publishes it).
         nodes.append(Node(
