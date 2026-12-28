@@ -84,6 +84,12 @@ env -u PYTHONPATH .venv/bin/python scripts/m17_check.py --robust --policy "$(dir
 env -u PYTHONPATH .venv/bin/python scripts/check_onnx.py --checkpoint "$CK" --task ApplePic-Pick-Apple-SO101-Robust --presets ''
 ```
 
+## Reference for Gazebo (M21)
+Plays the ONNX policy on the CPU (~25 s) and writes what the ROS side needs: the numbers of the task next to the policy, and one recorded pick for the tests.
+```bash
+env -u PYTHONPATH CUDA_VISIBLE_DEVICES="" .venv/bin/python scripts/m21_reference.py --device cpu --visualizer none
+```
+
 ## Arm on the chassis (M16)
 `applepic_learning/` holds the arm model (`so101.py`), the reach study (`reach.py`) and the chosen mount (`mount.py`).
 ```bash

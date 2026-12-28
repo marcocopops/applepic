@@ -128,8 +128,9 @@ and 3 pick attempts were given up.
 ## Project status and roadmap
 
 **What is simulated or simplified today**
-- **The arm does not pick yet.** An SO-101 arm is mounted and driven through ros2_control,
-  but it stays folded. Picking is "magic": when a point in front of the robot is within 7 cm of an apple, using
+- **The arm does not pick during the mission yet.** The learned skill works on its own, as a ROS 2 action: 20 apples of 20
+  reach the basket in front of a stopped robot (`scripts/check_skill_pick.sh`), the held apple being attached to the gripper
+  by the simulator. In the mission the arm stays folded and picking is "magic": when a point in front of the robot is within 7 cm of an apple, using
   the ground-truth pose, the apple is removed from the simulation.
 - The wheels do not collide with apples, so the robot never pushes or crushes them.
 - The world is easy: flat ground, plain colors, fixed lighting, tree positions known in advance.

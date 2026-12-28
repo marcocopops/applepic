@@ -234,3 +234,23 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
 - **Rejected:** converting the Isaac Lab asset (the comparison would prove nothing); moving the mount (the policy was trained with it).
 - **Limit:** the simulated servos follow a target almost perfectly, unlike the ones of the training, which bend under load: a sim-to-sim
   difference to handle in M21. Only the fingers and the base collide. On the real arm, check the zero of the wrist roll.
+
+## D32 — The learned pick in Gazebo, as the action `/pick` (M21, 2026-12-28)
+- **Context:** the policy was trained in Newton; run as is in Gazebo it picked nothing (0 of 3).
+- **Decision:** `applepic_skills` rebuilds the 55 observed values and runs the ONNX policy at 30 Hz, targets at 120 Hz.
+  `applepic_interfaces` holds the action (`ament_cmake`: Python packages cannot generate interfaces). `onnxruntime` goes in
+  `.python-deps/` (`make python-deps`), without touching the system Python.
+- **Differences found between the simulators, and what was done:**
+
+  | Difference | Measured | Fix |
+  |---|---|---|
+  | Rate of the policy | `/joint_states` at 1 kHz saturates the Python node: one decision every 0.2 s instead of 0.033 | 125 Hz; one thread, paced by the message stamps |
+  | Speed of the joints | 1.2 to 2.5 times the training speed for the same target | offset sent to the servos scaled per joint (`command_gain`, only in the launch file) |
+  | Finger contacts | on small meshes, an apple more than 12 mm off-centre pulls the closed jaw into itself (0.89 to 0.64 rad), so it opens too late | one collider per convex part, and boxes laid on the faces that touch the apple (width within 3 mm) |
+  | Friction | an apple held by friction alone escapes (0 of 6) | apple attached (DetachableJoint) while both fingers touch it and the jaw squeezes |
+  | Believed apple | 2 cm off after the first touch rolls the apple | centred between the fingers once held |
+
+- **Result:** 10/10 and 10/10 (two sets of places); 28/30 when the given position is up to 2 cm wrong.
+- **Rejected:** the `bullet` contact detector (it ignores the collision masks: the robot scatters the apples, the mission picks almost nothing); the `pgs` solver (the arm presses on the apple and lifts the front of the robot by 10°); less jaw torque (not needed any more);
+  a stop on the jaw once the apple is held (no gain).
+- **Limit:** an apple that a finger pushes instead of gripping rolls away for metres (no rolling friction here), and the skill then waits for its 30 s timeout. The attachment proves nothing about the grip of a real apple.

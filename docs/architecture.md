@@ -38,12 +38,15 @@ flowchart LR
 | `gps_noise` | `applepic_navigation` | Adds seeded white noise and a wandering bias to the perfect gz GPS fix (`gps` mode only). |
 | `mission` | `applepic_mission` | Adapter around the `Mission` state machine: fuses detections into tracks, plans paths, sends `/cmd_vel`, calls the unload service. |
 | `gripper` | `applepic_mission` | **Simulated "magic" picking**: an apple within 7 cm of the gripper point is removed from gz and counted in the basket. Uses ground truth; replaced by an SO-101 arm at M22. |
+| `pick_server` | `applepic_skills` | Action `/pick`: runs the learned policy (ONNX) from `/joint_states` and the given apple position, commands the arm. Started by `skills.launch.py`, not used by the mission before M22. |
+| `apple_holder` | `applepic_skills` | Simulation only: attaches the apple to the gripper while both fingers touch it and the jaw squeezes, publishes `/gripper/holding`. |
 | `mission_viz` | `applepic_mission` | RViz markers for the demo: trees, search circles, depot, robot path, mission state and basket count. |
 
 Supporting pure modules: `detector.py`, `trunk.py`, `projection.py` (perception); `controller.py`, `route.py`
 (A* around remembered bump points), `localization.py`, `gps.py` (navigation); `mission.py`
 (state machine) and its parts `search_views.py`, `bumps.py`, `anchor.py`, `motion.py`,
 `apple_tracker.py`, `coverage.py`, `approach.py`, `basket.py`, `metrics.py`, `viz.py` (mission);
+`pick_skill.py` (observation and milestones of the policy), `kinematics.py`, `grip.py` (skills);
 `orchard.py` (world generator).
 
 ## Mission state machine

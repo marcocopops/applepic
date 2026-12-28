@@ -20,7 +20,7 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   `localizer` (`localization:=truth`: truth + identity; `gps`: EKF on GPS + wheels + gyro).
   Only the magic gripper reads `/odom` (ground truth).
 - Arm: SO-101 on the front left corner (`so101.xacro`, D31), joint targets [rad] on `/arm_controller/commands` (gz_ros2_control), folded at start;
-  its joints are in `/joint_states`. `gripper_link` is the arm's; the magic picking point is a parameter (`offset`, 0.46 m). Isaac Lab lives in `learning/.venv` only.
+  its joints are in `/joint_states` (125 Hz: more drowns Python nodes). `gripper_link` is the arm's; the magic picking point is a parameter (`offset`, 0.46 m). Isaac Lab lives in `learning/.venv` only.
   Not installed: MoveIt, Nav2 and robot_localization (out of scope).
 
 ## Commands
@@ -41,6 +41,9 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   `SIM_LIMIT`, `RTF`, `LOCALIZATION`...
 - gz-transport Python: `GzNode.request` holds the GIL while waiting (freezes the whole node) → for a gz service,
   run `gz service` as a subprocess (see `gripper.py`)
+- `make python-deps`: onnxruntime in `.python-deps/` (once, needed by `/pick`)
+- `scripts/check_skill_pick.sh [--seed n --camera-error 0.02 --count n]`: 10 apples given to `/pick`, at least 8 in the basket (M21, ~2 min, no GPU);
+  several at once: one `ROS_DOMAIN_ID` and one `OUT` folder each. By hand: `ros2 launch applepic_skills skills.launch.py` next to a sim.
 - GPS localization: `make e2e|demo LOCALIZATION=gps [GPS_NOISE=0.02 GPS_BIAS=0.0]`, or
   `localization:=gps gps_noise:=… gps_bias:=… gps_bias_tau:=… gps_seed:=…` on all launch files;
   `artifacts/e2e_metrics.json` → key `localization` (error vs truth), truth plotted in orange.
@@ -82,6 +85,10 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   parameters, inherited by `MissionParams`) and `mission` node (`/mission/state|status|stats`),
   `metrics.py` (one e2e run) and `series.py` (several runs) scoring,
   `viz.py` + `mission_viz` node (demo RViz markers)
+- `src/applepic_interfaces`: action `Pick` (`ament_cmake`)
+- `src/applepic_skills`: learned grasping skill (D32): `pick_skill.py` (observation, milestones), `kinematics.py`, `grip.py`, nodes `pick_server`
+  (`/pick`) and `apple_holder` (simulation only: attaches the held apple); `policies/` links to `learning/policies/`;
+  `test/isaac_pick.npz` is made by `learning/scripts/m21_reference.py`
 - `src/applepic_bringup`: top-level launch files
 - `learning/`: Isaac Lab 3.1.0 project (D27; Newton, kit-less: no Isaac Sim application) for the grasping skill.
   `applepic_learning/mount.py` holds the arm mount, basket and pick zone chosen in M16 (D28);
@@ -93,7 +100,7 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   Never write Isaac Lab code from memory: read the pinned version first.
 - `docs/`: `architecture.md`, `decisions.md`, `roadmap.md`, `media/` (README images); `docs/ai-workflow/`: autonomous-loop
   files (KICKOFF, runner, progress, blockers, human actions, audit)
-All ROS packages are `ament_python`. Pure logic (no rclpy) lives in separate modules testable by pytest with no ROS running.
+All ROS packages are `ament_python`, except `applepic_interfaces`. Pure logic (no rclpy) lives in separate modules testable by pytest with no ROS running.
 
 ## Conventions
 - Everything in the repo is in English: code, names, comments, docs, README, commits.
