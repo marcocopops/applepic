@@ -9,10 +9,14 @@
 
   <exec_depend>xacro</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>gz_ros2_control</exec_depend>
+  <exec_depend>position_controllers</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 
   <export>
     <build_type>ament_python</build_type>
+    <!-- ros_gz_sim adds this folder to the gz resource path: package:// meshes are found -->
+    <gazebo_ros gazebo_model_path="${prefix}/.."/>
   </export>
 </package>

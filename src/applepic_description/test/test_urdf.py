@@ -23,7 +23,7 @@ def test_expected_frames(robot):
     links = {link.get('name') for link in robot.findall('link')}
     assert {'base_footprint', 'base_link', 'left_wheel_link', 'right_wheel_link',
             'caster_link', 'camera_link', 'camera_optical_frame', 'gripper_link',
-            'basket_link'} <= links
+            'basket_link', 'arm_base_link', 'moving_jaw_so101_v1_link'} <= links
 
 
 def test_chassis_footprint(robot):
@@ -52,17 +52,11 @@ def test_chassis_clears_apples(robot):
     assert base_z - height / 2 > 0.08 + 0.01
 
 
-def test_gripper_in_front_and_low(robot):
-    x, _, z = _joint_xyz(robot, 'gripper_joint')
-    chassis_front = 0.10 + 0.30
-    assert x > chassis_front
-    assert 0.0 < z < 0.08
-
-
 def test_gz_plugins_present(robot):
     names = {p.get('name') for p in robot.iter('plugin')}
     assert 'gz::sim::systems::DiffDrive' in names
     assert 'gz::sim::systems::OdometryPublisher' in names
+    assert 'gz_ros2_control::GazeboSimROS2ControlPlugin' in names
     sensor = robot.find(".//sensor[@type='camera']")
     assert sensor.find('topic').text == 'camera/image_raw'
 

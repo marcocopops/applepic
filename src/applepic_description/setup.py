@@ -20,6 +20,7 @@ setup(
         (os.path.join('share', package_name, 'urdf'), _files('urdf/*')),
         (os.path.join('share', package_name, 'launch'), _files('launch/*')),
         (os.path.join('share', package_name, 'config'), _files('config/*')),
+        (os.path.join('share', package_name, 'meshes', 'so101'), _files('meshes/so101/*')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,

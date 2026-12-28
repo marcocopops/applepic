@@ -1,0 +1,100 @@
+"""SO-101 arm of the Gazebo robot against the Isaac Lab arm the policy was trained with (no simulator needed).
+
+`so101_reference.json` holds link poses of the Isaac Lab asset, written by `learning/scripts/m20_so101_model.py`.
+"""
+import json
+import os
+import re
+import xml.etree.ElementTree as ET
+
+import numpy as np
+import pytest
+
+xacro = pytest.importorskip('xacro')
+
+HERE = os.path.dirname(__file__)
+PACKAGE = os.path.join(HERE, '..')
+JOINTS = ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']
+
+
+@pytest.fixture(scope='module')
+def robot():
+    return ET.fromstring(xacro.process_file(os.path.join(PACKAGE, 'urdf', 'applepic.urdf.xacro')).toxml())
+
+
+@pytest.fixture(scope='module')
+def reference():
+    with open(os.path.join(HERE, 'so101_reference.json')) as f:
+        return json.load(f)
+
+
+def rotation(axis, angle):
+    x, y, z = axis
+    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + np.sin(angle) * k + (1 - np.cos(angle)) * k @ k
+
+
+def pose(robot, link, angles):
+    """Position and rotation of `link` in base_footprint, walking up the joints of the URDF."""
+    position, orientation = np.zeros(3), np.eye(3)
+    while link != 'base_footprint':
+        joint = next(j for j in robot.findall('joint') if j.find('child') is not None
+                     and j.find('child').get('link') == link)
+        origin = joint.find('origin')
+        xyz = np.array([float(v) for v in origin.get('xyz', '0 0 0').split()])
+        r, p, y = (float(v) for v in origin.get('rpy', '0 0 0').split())
+        turn = rotation((0, 0, 1), y) @ rotation((0, 1, 0), p) @ rotation((1, 0, 0), r)
+        if joint.get('type') == 'revolute':
+            axis = [float(v) for v in joint.find('axis').get('xyz').split()]
+            turn = turn @ rotation(axis, angles[joint.get('name')])
+        position, orientation = xyz + turn @ position, turn @ orientation
+        link = joint.find('parent').get('link')
+    return position, orientation
+
+
+def test_forward_kinematics_match_isaac_lab(robot, reference):
+    assert reference['joints'] == JOINTS and len(reference['configurations']) == 21   # stowed and 20 random
+    for q, positions, rotations in zip(
+            reference['configurations'], reference['positions'], reference['rotations']):
+        angles = dict(zip(JOINTS, q))
+        for link, wanted_position, wanted_rotation in zip(reference['links'], positions, rotations):
+            position, orientation = pose(robot, f'{link}_link', angles)
+            assert np.linalg.norm(position - wanted_position) < 0.002, (link, q)
+            assert np.abs(orientation - wanted_rotation).max() < 0.002, (link, q)
+
+
+def test_limits_and_stowed_pose_match_isaac_lab(robot, reference):
+    limits = {j.get('name'): j.find('limit') for j in robot.findall('joint') if j.find('limit') is not None}
+    assert [float(limits[n].get('lower')) for n in JOINTS] == pytest.approx(reference['lower'], abs=1e-3)
+    assert [float(limits[n].get('upper')) for n in JOINTS] == pytest.approx(reference['upper'], abs=1e-3)
+    assert {float(limits[n].get('effort')) for n in JOINTS} == {2.94}
+    control = robot.find('ros2_control')
+    start = [float(control.find(f"joint[@name='{n}']/state_interface/param").text) for n in JOINTS]
+    assert start == pytest.approx(reference['stowed'], abs=1e-4)
+
+
+def test_controller_lists_the_joints_in_the_policy_order():
+    with open(os.path.join(PACKAGE, 'config', 'arm_controllers.yaml')) as f:
+        assert re.findall(r'^ +- (\w+)$', f.read(), re.M) == JOINTS
+
+
+def test_links_have_mass_and_mesh_files_exist(robot):
+    links = [link for link in robot.findall('link') if link.get('name') in
+             [f'{n}_link' for n in ('arm_base', 'shoulder', 'upper_arm', 'lower_arm', 'wrist', 'gripper',
+                                    'moving_jaw_so101_v1')]]
+    assert len(links) == 7
+    assert sum(float(link.find('inertial/mass').get('value')) for link in links) == pytest.approx(0.632, abs=1e-3)
+    assert all(float(link.find('inertial/inertia').get('ixx')) > 0 for link in links)
+    for mesh in robot.iter('mesh'):
+        path = mesh.get('filename').replace('package://applepic_description', PACKAGE)
+        assert os.path.getsize(path) < 200_000, path
+
+
+def test_bumper_names_match_the_order_of_the_collisions(robot):
+    # gz lumps the fixed links into base_footprint and numbers their collisions in this order.
+    names = [c.get('name') for c in robot.findall("link[@name='base_link']/collision")]
+    assert names == [None, 'bumper_strip', 'arm_guard']
+    watched = [c.text for c in robot.findall(".//sensor[@name='chassis_bumper']/contact/collision")]
+    prefix = 'base_footprint_fixed_joint_lump__'
+    assert watched == [f'{prefix}base_link_collision', f'{prefix}bumper_strip_collision_1',
+                       f'{prefix}arm_guard_collision_2']

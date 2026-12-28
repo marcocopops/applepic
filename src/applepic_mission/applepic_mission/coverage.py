@@ -1,7 +1,7 @@
 """Pure-Python ground coverage of the camera around a tree (no rclpy).
 
 `camera_footprint` projects the (slightly shrunk) image corners onto the apple plane to get the
-ground quadrilateral seen by the camera, in the base frame (x forward, y left). `CoverageGrid`
+ground polygon seen by the camera, in the base frame (x forward, y left). `CoverageGrid`
 discretises the annulus around a trunk where apples can lie and records which cells the camera
 has looked at; the mission uses it to skip search points that would add nothing and to leave a
 tree once its ground has been seen.
@@ -20,16 +20,28 @@ class CameraParams:
     height: int = 480
     plane_z: float = 0.04    # m, apple centre height
     margin: float = 0.85     # fraction of the image kept (blobs cut by the border are rejected)
+    # The arm base hides the bottom left corner: beyond the line from (-margin, hidden_v) to (hidden_u, margin),
+    # in image coordinates from -1 to 1 (u right, v down). None: nothing hidden.
+    hidden: tuple = (-0.59, 0.37)
 
 
 def camera_footprint(cam=None):
-    """Ground quadrilateral [(x, y)] * 4 seen by the camera, in the base frame (far side first)."""
+    """Ground polygon [(x, y), ...] seen by the camera, in the base frame.
+
+    Order: far left, far right, near right, near left (two points if the arm hides this corner).
+    """
     cam = cam or CameraParams()
-    th = math.tan(cam.hfov / 2.0) * cam.margin
-    tv = math.tan(cam.hfov / 2.0) * cam.height / cam.width * cam.margin
+    th = math.tan(cam.hfov / 2.0)
+    tv = th * cam.height / cam.width
+    m = cam.margin
+    corners = [(-m, -m), (m, -m), (m, m)]   # image left/right, top/bottom
+    if cam.hidden and cam.hidden[0] > -m and cam.hidden[1] < m:
+        corners += [(cam.hidden[0], m), (-m, cam.hidden[1])]
+    else:
+        corners.append((-m, m))
     cp, sp = math.cos(cam.pitch), math.sin(cam.pitch)
     quad = []
-    for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1)):   # image left/right, top/bottom
+    for u, v in corners:
         # Ray in camera_link (x forward, y left, z up), then pitched down about y.
         rx, ry, rz = 1.0, -u * th, -v * tv
         gx, gz = rx * cp + rz * sp, -rx * sp + rz * cp

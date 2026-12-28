@@ -7,7 +7,7 @@ from applepic_mission.coverage import (
 
 
 def test_footprint_matches_camera_geometry():
-    far_l, far_r, near_r, near_l = camera_footprint(CameraParams(margin=1.0))
+    far_l, far_r, near_r, near_l = camera_footprint(CameraParams(margin=1.0, hidden=None))
     # Image top edge: 0.85 - vfov/2 = 0.333 rad below the horizon, seen from 0.46 m above apples.
     vfov = 2 * math.atan(math.tan(0.65) * 480 / 640)
     assert far_l[0] == pytest.approx(0.35 + 0.46 / math.tan(0.85 - vfov / 2), rel=0.02)
@@ -17,8 +17,16 @@ def test_footprint_matches_camera_geometry():
 
 
 def test_margin_shrinks_footprint():
-    full, shrunk = camera_footprint(CameraParams(margin=1.0)), camera_footprint()
+    full, shrunk = camera_footprint(CameraParams(margin=1.0, hidden=None)), camera_footprint()
     assert all(point_in_convex(full, x, y) for x, y in shrunk)
+
+
+def test_arm_base_hides_the_near_left_corner():
+    whole, seen = camera_footprint(CameraParams(hidden=None)), camera_footprint()
+    assert len(whole) == 4 and len(seen) == 5
+    assert not point_in_convex(seen, 0.50, 0.27) and point_in_convex(whole, 0.50, 0.27)   # behind the arm base
+    assert point_in_convex(seen, 0.50, -0.27) and point_in_convex(seen, 0.50, 0.0)
+    assert seen[:3] == whole[:3]
 
 
 def test_point_in_convex():

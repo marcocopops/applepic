@@ -1,10 +1,15 @@
 <?xml version="1.0"?>
 <!--
   ApplePic: mower-style differential-drive base (~0.60 x 0.45 m) with a ground-facing
-  front camera, a basket (visual only) and a "magic" gripper link at the front bottom.
-  Frames: base_footprint (ground) -> base_link -> wheels / caster / camera / gripper / basket.
+  front camera, a basket (visual only) and an SO-101 arm on the front left corner (so101.xacro).
+  Frames: base_footprint (ground) -> base_link -> wheels / caster / basket, camera, arm_base_link -> ... -> gripper_link.
+  The "magic" picking point (0.46 m ahead of base_footprint) is a parameter of the gripper and mission nodes.
 -->
 <robot name="applepic" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Path of config/arm_controllers.yaml, given by the launch file -->
+  <xacro:arg name="arm_controllers" default=""/>
+  <xacro:include filename="so101.xacro"/>
 
   <!-- Chassis -->
   <xacro:property name="base_length" value="0.60"/>
@@ -35,9 +40,11 @@
   <xacro:property name="camera_height" value="480"/>
   <xacro:property name="camera_rate" value="10"/>
 
-  <!-- Gripper: point in front of the chassis, a few cm above ground -->
-  <xacro:property name="gripper_x" value="0.46"/>
-  <xacro:property name="gripper_z" value="0.04"/>
+  <xacro:property name="basket_x" value="0.16"/>
+  <xacro:property name="basket_length" value="0.28"/>
+  <xacro:property name="basket_width" value="0.38"/>
+  <xacro:property name="basket_height" value="0.08"/>
+  <xacro:property name="basket_wall" value="0.005"/>
 
   <!-- GPS antenna above the wheel axis (rotation centre): no horizontal lever arm. The gz fix is
        perfect; the GPS error model is applied by the gps_noise node (metres, seeded). -->
@@ -78,6 +85,11 @@
     <collision name="bumper_strip">
       <origin xyz="${chassis_x} 0 0"/>
       <geometry><box size="${base_length} ${wheel_separation + wheel_width + 0.04} 0.04"/></geometry>
+    </collision>
+    <!-- Box around the arm base, ahead of the bumper: it stops against a trunk too -->
+    <collision name="arm_guard">
+      <origin xyz="0.447 0.231 ${0.18 - base_z}"/>
+      <geometry><box size="0.10 0.11 0.08"/></geometry>
     </collision>
     <inertial>
       <origin xyz="${chassis_x} 0 0"/>
@@ -152,17 +164,29 @@
     <collision><surface><contact><collide_bitmask>0x01</collide_bitmask></contact></surface></collision>
   </gazebo>
 
-  <!-- Basket on the rear half of the chassis (visual only: apples are counted, not stored) -->
-  <link name="basket_link">
+  <!-- Basket just behind the mast, open box of learning/applepic_learning/mount.py (visual only: apples are counted) -->
+  <xacro:macro name="basket_part" params="x y z sx sy sz">
     <visual>
-      <geometry><box size="0.28 0.38 0.12"/></geometry>
+      <origin xyz="${x} ${y} ${z}"/>
+      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
       <material name="basket_brown"/>
     </visual>
+  </xacro:macro>
+  <link name="basket_link">
+    <xacro:basket_part x="0" y="0" z="${basket_wall / 2}" sx="${basket_length}" sy="${basket_width}" sz="${basket_wall}"/>
+    <xacro:basket_part x="${(basket_length - basket_wall) / 2}" y="0" z="${basket_height / 2}"
+                       sx="${basket_wall}" sy="${basket_width}" sz="${basket_height}"/>
+    <xacro:basket_part x="${-(basket_length - basket_wall) / 2}" y="0" z="${basket_height / 2}"
+                       sx="${basket_wall}" sy="${basket_width}" sz="${basket_height}"/>
+    <xacro:basket_part x="0" y="${(basket_width - basket_wall) / 2}" z="${basket_height / 2}"
+                       sx="${basket_length}" sy="${basket_wall}" sz="${basket_height}"/>
+    <xacro:basket_part x="0" y="${-(basket_width - basket_wall) / 2}" z="${basket_height / 2}"
+                       sx="${basket_length}" sy="${basket_wall}" sz="${basket_height}"/>
   </link>
   <joint name="basket_joint" type="fixed">
     <parent link="base_link"/>
     <child link="basket_link"/>
-    <origin xyz="${chassis_x - 0.14} 0 ${base_height / 2 + 0.06}"/>
+    <origin xyz="${basket_x} 0 ${base_height / 2}"/>
   </joint>
 
   <!-- Camera mast -->
@@ -199,19 +223,19 @@
     <origin rpy="${-pi/2} 0 ${-pi/2}"/>
   </joint>
 
-  <!-- "Magic" gripper: apples within a few cm of this frame get picked -->
-  <link name="gripper_link">
+  <!-- SO-101 arm on the front left corner (D28). A thin plate carries it 15 cm above the ground: apples pass below. -->
+  <link name="arm_plate_link">
     <visual>
-      <geometry><box size="0.06 0.20 0.02"/></geometry>
+      <geometry><box size="0.09 0.086 0.01"/></geometry>
       <material name="grey"/>
     </visual>
   </link>
-  <joint name="gripper_joint" type="fixed">
+  <joint name="arm_plate_joint" type="fixed">
     <parent link="base_footprint"/>
-    <child link="gripper_link"/>
-    <origin xyz="${gripper_x} 0 ${gripper_z}"/>
+    <child link="arm_plate_link"/>
+    <origin xyz="0.445 0.243 0.145"/>
   </joint>
-
+  <xacro:so101 parent="base_footprint" xyz="0.43124 0.23079 0.1524"/>
   <link name="gps_link">
     <visual>
       <geometry><cylinder radius="0.04" length="0.02"/></geometry>
@@ -279,7 +303,7 @@
     </sensor>
   </gazebo>
 
-  <!-- Bumper: contact sensor on the chassis and on its bumper strip, both lumped into base_footprint.
+  <!-- Bumper: contact sensor on the chassis, its bumper strip and the arm base, all lumped into base_footprint.
        Not on the wheels: they always touch the ground, which would flood the topic at the physics rate. -->
   <gazebo reference="base_link">
     <sensor name="chassis_bumper" type="contact">
@@ -288,6 +312,7 @@
       <contact>
         <collision>base_footprint_fixed_joint_lump__base_link_collision</collision>
         <collision>base_footprint_fixed_joint_lump__bumper_strip_collision_1</collision>
+        <collision>base_footprint_fixed_joint_lump__arm_guard_collision_2</collision>
         <topic>/bumper</topic>
       </contact>
     </sensor>
@@ -321,6 +346,9 @@
     </plugin>
     <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
       <topic>joint_states</topic>
+    </plugin>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(arg arm_controllers)</parameters>
     </plugin>
   </gazebo>
 </robot>

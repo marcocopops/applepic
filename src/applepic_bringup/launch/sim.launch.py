@@ -27,7 +27,9 @@ def _setup(context):
         world = os.path.join(gazebo_share, 'worlds', world)
 
     robot_description = xacro.process_file(
-        os.path.join(description_share, 'urdf', 'applepic.urdf.xacro')).toxml()
+        os.path.join(description_share, 'urdf', 'applepic.urdf.xacro'),
+        mappings={'arm_controllers': os.path.join(description_share, 'config', 'arm_controllers.yaml')},
+    ).toxml()
 
     gz_args = f'-r {world}'
     seed = int(LaunchConfiguration('gps_seed').perform(context))
@@ -72,6 +74,13 @@ def _setup(context):
         }],
         output='screen',
     )
+    # The controller holds the arm folded; the plugin starts its controller manager with the robot.
+    arm_controller = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=['arm_controller', '--controller-manager-timeout', '120'],
+        output='screen',
+    )
     localization = _localization_mode(context)
     localizer = Node(
         package='applepic_navigation',
@@ -81,7 +90,7 @@ def _setup(context):
                      'initial_yaw': float(LaunchConfiguration('yaw').perform(context))}],
         output='screen',
     )
-    nodes = [gz_sim, robot_state_publisher, spawn, bridge, localizer]
+    nodes = [gz_sim, robot_state_publisher, spawn, bridge, arm_controller, localizer]
     if localization == 'truth':
         # odom -> base_footprint from the ground truth (in gps mode the localizer publishes it).
         nodes.append(Node(
