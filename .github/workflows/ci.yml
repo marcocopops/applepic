@@ -19,7 +19,8 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            ros-jazzy-xacro python3-opencv python3-pytest python3-yaml python3-numpy
+            ros-jazzy-xacro ros-jazzy-ros-gz-sim python3-opencv python3-pytest python3-yaml python3-numpy python3-pip
+          pip install --target .python-deps --no-deps onnxruntime==1.30.0
       - name: Build
         run: |
           source /opt/ros/jazzy/setup.bash
