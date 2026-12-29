@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Record README visuals headless: run the mission with extra "photo" cameras and save their frames.
 
-Three cameras are added to a copy of the world (they are not part of the robot):
+Four cameras are added to a copy of the world (they are not part of the robot):
   overview  static, oblique view of the whole orchard
   depot     static, low view of the depot (start and unloading)
   chase     follows the robot from outside the nearest tree, so the canopy never hides it
             (moved with the gz set_pose service)
+  arm       close view of the arm, placed when the robot stops in front of an apple; saved during picks only
+The image of the robot's own camera with its detections (/apples/debug_image) is saved as `robot`.
 Frames go to OUT/<camera>/<sim_ms>.jpg, robot poses and /mission/stats to OUT/events.jsonl.
 `scripts/make_media.py` then turns them into the GIF and stills of docs/media/.
 
-Usage: scripts/record_media.py [--out artifacts/media_raw] [--rtf 2] [--sim-limit 900]
+Usage: scripts/record_media.py [--out artifacts/media_raw] [--rtf 3] [--unloads 1] [--capacity 4]
 Needs a built workspace (make build) and no other simulation running.
 """
 import argparse
@@ -28,14 +30,17 @@ from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node as GzNode
 from PIL import Image as PILImage
 import rclpy
-from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from sensor_msgs.msg import Image as RosImage
 from std_msgs.msg import String
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORLD = os.path.join(ROOT, 'src/applepic_gazebo/worlds/orchard.sdf')
 ROBOT = 'applepic'
 TREES = [(4.0, 4.0), (10.0, 4.0), (16.0, 4.0), (16.0, 10.0), (10.0, 10.0), (4.0, 10.0)]  # orchard.yaml
-CHASE_BACK, CHASE_HEIGHT = 2.6, 3.0   # chase camera: metres behind the robot (away from the tree), height
+ARM_TARGET = (0.45, 0.14, 0.27)       # robot frame
+ARM_EYES = ((1.55, 0.95, 0.75), (0.75, 1.45, 0.75), (1.75, -0.35, 0.80), (-0.35, 1.45, 0.90))   # robot frame, best first
+CHASE_BACK, CHASE_HEIGHT = 1.9, 1.7   # chase camera: metres behind the robot (away from the tree), height
 
 
 def look_at(eye, target):
@@ -69,9 +74,10 @@ def camera_sdf(name, eye, target, width, height, hfov, rate, static=True):
 def build_world(path):
     cameras = (
         camera_sdf('overview', (-4.0, -6.0, 12.0), (8.5, 6.0, 0.0), 1600, 900, 1.1, 0.5)
-        + camera_sdf('depot', (2.6, -2.2, 1.5), (0.0, 0.3, 0.1), 1280, 720, 1.0, 0.5)
+        + camera_sdf('depot', (2.6, -2.2, 1.5), (0.0, 0.3, 0.1), 960, 540, 1.0, 2.0)
         + camera_sdf('chase', (-CHASE_BACK, -CHASE_BACK, CHASE_HEIGHT), (0.0, 0.0, 0.2),
-                     1280, 720, 1.1, 2.0))
+                     960, 540, 1.15, 5.0)
+        + camera_sdf('arm', (0.0, -3.0, 1.0), (0.0, 0.0, 0.2), 800, 600, 0.82, 10.0))
     sdf = open(WORLD, encoding='utf-8').read().replace('</world>', cameras + '\n  </world>', 1)
     with open(path, 'w', encoding='utf-8') as f:
         f.write(sdf)
@@ -101,6 +107,7 @@ class Recorder:
         self.sim_t = 0.0
         self.stats = {}
         self.counts = {}
+        self.arm_ready = False     # the arm camera is in place for the current pick
         self.events = open(os.path.join(out, 'events.jsonl'), 'w', encoding='utf-8')
 
     def log(self, **kw):
@@ -122,16 +129,28 @@ class Recorder:
                              y=round(p.position.y, 3), yaw=round(yaw, 3))
                 return
 
+    def on_robot_image(self, msg):
+        rgb = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.width, 3)
+        if msg.encoding == 'bgr8':
+            rgb = rgb[:, :, ::-1]
+        t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        self.save('robot', t, rgb)
+
     def on_image(self, name):
         def cb(msg):
+            if name == 'arm' and not self.arm_ready:
+                return
             t = msg.header.stamp.sec + msg.header.stamp.nsec * 1e-9
             img = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.width, 3)
-            os.makedirs(os.path.join(self.out, name), exist_ok=True)
-            PILImage.fromarray(img).save(
-                os.path.join(self.out, name, f'{int(round(t * 1000)):08d}.jpg'), quality=90)
-            with self.lock:
-                self.counts[name] = self.counts.get(name, 0) + 1
+            self.save(name, t, img)
         return cb
+
+    def save(self, name, t, img):
+        os.makedirs(os.path.join(self.out, name), exist_ok=True)
+        PILImage.fromarray(img).save(
+            os.path.join(self.out, name, f'{int(round(t * 1000)):08d}.jpg'), quality=92)
+        with self.lock:
+            self.counts[name] = self.counts.get(name, 0) + 1
 
     def on_stats(self, msg):
         stats = json.loads(msg.data)
@@ -151,6 +170,49 @@ def chase_goal(x, y):
     return eye + target
 
 
+def arm_view(x, y, yaw):
+    """Camera eye and target (world) for a robot stopped at (x, y, yaw): first view the nearest trunk does not hide."""
+    def world(p):
+        return (x + p[0] * math.cos(yaw) - p[1] * math.sin(yaw), y + p[0] * math.sin(yaw) + p[1] * math.cos(yaw), p[2])
+
+    target = world(ARM_TARGET)
+    tree = min(TREES, key=lambda t: math.hypot(x - t[0], y - t[1]))
+
+    def clearance(eye):
+        dx, dy = target[0] - eye[0], target[1] - eye[1]
+        s = ((tree[0] - eye[0]) * dx + (tree[1] - eye[1]) * dy) / (dx * dx + dy * dy)
+        s = min(1.0, max(0.0, s))
+        return math.hypot(eye[0] + s * dx - tree[0], eye[1] + s * dy - tree[1])
+
+    eyes = [world(e) for e in ARM_EYES]
+    return next((e for e in eyes if clearance(e) > 0.4), max(eyes, key=clearance)) + target
+
+
+def set_camera(name, view):
+    r, p, yw = look_at(view[:3], view[3:])
+    qx, qy, qz, qw = quat(r, p, yw)
+    return gz_call('/world/orchard/set_pose', 'gz.msgs.Pose',
+                   f'name: "{name}_camera", position: {{x: {view[0]:.3f}, y: {view[1]:.3f}, z: {view[2]:.3f}}}, '
+                   f'orientation: {{x: {qx:.5f}, y: {qy:.5f}, z: {qz:.5f}, w: {qw:.5f}}}', 300)
+
+
+def watch_arm(rec, stop):
+    """Place the arm camera once the robot has stopped in front of an apple."""
+    last, still_since = None, 0.0
+    while not stop.is_set():
+        with rec.lock:
+            robot, state = rec.robot, rec.stats.get('state')
+        if state != 'PICK':
+            rec.arm_ready, last = False, None
+        elif robot is not None and not rec.arm_ready:
+            moved = last is None or math.dist(robot[1:3], last[1:3]) > 0.002 or abs(robot[3] - last[3]) > 0.004
+            if moved:
+                last, still_since = robot, robot[0]
+            elif robot[0] - still_since > 0.25:
+                rec.arm_ready = set_camera('arm', arm_view(*robot[1:]))
+        time.sleep(0.02)
+
+
 def follow(rec, stop):
     """Move the chase camera towards chase_goal, low-pass filtered so it orbits smoothly."""
     cur = None
@@ -160,23 +222,22 @@ def follow(rec, stop):
         if robot is not None:
             goal = chase_goal(robot[1], robot[2])
             cur = goal if cur is None else tuple(c + 0.2 * (g - c) for c, g in zip(cur, goal))
-            r, p, yw = look_at(cur[:3], cur[3:])
-            qx, qy, qz, qw = quat(r, p, yw)
-            gz_call('/world/orchard/set_pose', 'gz.msgs.Pose',
-                    f'name: "chase_camera", position: {{x: {cur[0]:.3f}, y: {cur[1]:.3f}, '
-                    f'z: {cur[2]:.3f}}}, orientation: {{x: {qx:.5f}, y: {qy:.5f}, '
-                    f'z: {qz:.5f}, w: {qw:.5f}}}', 300)
+            set_camera('chase', cur)
         time.sleep(0.05)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.join(ROOT, 'artifacts/media_raw'))
-    ap.add_argument('--rtf', type=float, default=2.0)
-    ap.add_argument('--sim-limit', type=float, default=900.0)
+    ap.add_argument('--rtf', type=float, default=3.0)
+    ap.add_argument('--unloads', type=int, default=1, help='stop after this many trips to the depot, 0: whole mission')
+    ap.add_argument('--capacity', type=int, default=10, help='apples per trip; a small basket shows a trip sooner')
+    ap.add_argument('--sim-limit', type=float, default=1400.0)
     ap.add_argument('--wall-limit', type=float, default=1800.0)
     args = ap.parse_args()
     args.out = os.path.abspath(args.out)
+    if os.path.exists(os.path.join(args.out, 'events.jsonl')):
+        sys.exit(f'{args.out} already holds a recording: choose another --out')
     os.makedirs(args.out, exist_ok=True)
     # SIGTERM (e.g. from `timeout`) must still stop the simulation in the finally block.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
@@ -185,22 +246,24 @@ def main():
 
     launch = subprocess.Popen(
         ['ros2', 'launch', 'applepic_bringup', 'mission.launch.py', 'headless:=true',
-         f'world:={world}', 'loops:=1', 'capacity:=10'],
+         f'world:={world}', 'loops:=1', f'capacity:={args.capacity}'],
         stdout=open(os.path.join(args.out, 'launch.log'), 'w'), stderr=subprocess.STDOUT,
         start_new_session=True)   # own process group, stopped by PGID
 
     rec = Recorder(args.out)
     gz = GzNode()
     gz.subscribe(Pose_V, '/world/orchard/dynamic_pose/info', rec.on_poses)
-    for name in ('overview', 'depot', 'chase'):
+    for name in ('overview', 'depot', 'chase', 'arm'):
         gz.subscribe(Image, f'/media/{name}/image', rec.on_image(name))
     rclpy.init()
     ros = rclpy.create_node('media_recorder')
     latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
     ros.create_subscription(String, '/mission/stats', rec.on_stats, latched)
+    ros.create_subscription(RosImage, '/apples/debug_image', rec.on_robot_image, qos_profile_sensor_data)
 
     stop = threading.Event()
     threading.Thread(target=follow, args=(rec, stop), daemon=True).start()
+    threading.Thread(target=watch_arm, args=(rec, stop), daemon=True).start()
     status = 1
     try:
         if args.rtf != 1.0:
@@ -211,6 +274,7 @@ def main():
                     break
                 time.sleep(1)
         start, last = time.time(), 0.0
+        unloads, was_unloading = 0, False
         while time.time() - start < args.wall_limit:
             rclpy.spin_once(ros, timeout_sec=0.5)
             with rec.lock:
@@ -221,6 +285,12 @@ def main():
                       f'unloaded {rec.stats.get("unloaded")}  frames {counts}', flush=True)
             if state == 'DONE':
                 print('mission DONE', flush=True)
+                status = 0
+                break
+            unloads += was_unloading and state != 'UNLOAD'
+            was_unloading = state == 'UNLOAD'
+            if args.unloads and unloads >= args.unloads:
+                print(f'{unloads} trip(s) to the depot recorded', flush=True)
                 status = 0
                 break
             if t > args.sim_limit:

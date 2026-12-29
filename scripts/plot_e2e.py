@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Plot an end-to-end mission run: trajectory, trees, depot, apples picked vs left.
 
-Usage: plot_e2e.py trajectory.csv metrics.json out.png [apples_manifest.yaml [truth.csv]]
+Usage: plot_e2e.py [--simple] trajectory.csv metrics.json out.png [apples_manifest.yaml [truth.csv]]
+--simple: small image without axes nor title, for the README.
 trajectory.csv is the pose the mission used; truth.csv (t, x, y) the ground truth, if different.
 """
 import csv
@@ -15,6 +16,9 @@ import yaml  # noqa: E402
 
 
 def main():
+    simple = '--simple' in sys.argv
+    if simple:
+        sys.argv.remove('--simple')
     csv_path, metrics_path, png_path = sys.argv[1:4]
     manifest_path = (sys.argv[4] if len(sys.argv) > 4
                      else 'src/applepic_gazebo/worlds/orchard_apples.yaml')
@@ -34,7 +38,7 @@ def main():
     left = set(m.get('apples_left', []))
     apples = world['apples']
 
-    fig, ax = plt.subplots(figsize=(9, 7))
+    fig, ax = plt.subplots(figsize=(4, 3) if simple else (9, 7))
     if rows:
         ax.plot([float(r['x']) for r in rows], [float(r['y']) for r in rows],
                 color='#1f5fa8', lw=1.0,
@@ -53,6 +57,14 @@ def main():
     if still:
         ax.scatter(*zip(*still), color='#d62728', s=30, label=f'apples left ({len(still)})')
     ax.set_aspect('equal')
+    if simple:
+        ax.scatter([a['x'] for a in apples], [a['y'] for a in apples], color='#d62728', s=14, zorder=3)
+        ax.legend(*zip(*[(h, name) for h, name in zip(*ax.get_legend_handles_labels()) if name in ('trees', 'depot')]),
+                  loc='center', bbox_to_anchor=(0.5, 0.52), ncols=2, frameon=False, fontsize=8)
+        ax.axis('off')
+        fig.subplots_adjust(0, 0, 1, 1)
+        fig.savefig(png_path, dpi=200)
+        return 0
     ax.set_xlabel('x (m)')
     ax.set_ylabel('y (m)')
     ax.set_title(f'ApplePic e2e: {m["result"]} - unloaded {m["apples_unloaded"]}/'
