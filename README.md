@@ -10,6 +10,8 @@
 
 ![One trip: the robot drives around a tree, picks four apples with its arm and unloads them at the depot](docs/media/demo.gif)
 
+<sub>Sped up. Top right: what the robot's camera sees. The basket holds 10 apples; it was limited to 4 for this clip.</sub>
+
 - **29 apples out of 29** brought back, three runs out of three, with no human help.
 - The arm learned to pick in **83 minutes on a laptop**.
 - Simulation only for now: a real robot is planned for summer 2027. [What is not proven yet](#what-is-not-proven-yet)
