@@ -99,4 +99,8 @@ env -u PYTHONPATH .venv/bin/python scripts/m16_grip.py          # gripper alone:
 env -u PYTHONPATH .venv/bin/python -m pytest -q tests
 ```
 
+## Images of the main README
+`scripts/readme_media.py` replays the checkpoints: `curve` measures their success (about 1 min, `--robust` for the errors of M18, results in
+`reports/learning_curve.json`), `film` and `crowd` save images. Commands at the top of the script.
+
 Results: [`reports/`](reports/).
