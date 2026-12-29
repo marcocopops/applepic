@@ -59,9 +59,10 @@ Audit: `docs/ai-workflow/audit.md`. Architecture overview: `docs/architecture.md
   M8 demo (Gazebo GUI + RViz, `mission_viz` node: `/mission_viz/markers|path`)
 - `scripts/check_demo.sh [timeout rtf]`: headless demo without RViz, checks markers/HUD/trajectory and waits for the first
   unload at the depot (~330 s simulated); FAIL if nothing is unloaded before the timeout (400 s wall).
-- README visuals, headless (no Xvfb/ImageMagick/ffmpeg here): `scripts/record_media.py` runs the mission with extra gz
-  cameras (overview, depot, chase camera following the robot) into `artifacts/media_raw/` (~8 min wall), then
-  `scripts/make_media.py --gif-start 2 --gif-end 178 --gif-step 1.5` writes `docs/media/demo.gif` and the stills.
+- README visuals, headless (no Xvfb/ImageMagick/ffmpeg here), frames in a new folder `R` under `artifacts/`:
+  `scripts/record_media.py --out $R --capacity 4` (one trip to the depot with extra gz cameras, ~2 min wall), from `learning/`
+  `scripts/readme_media.py film|crowd --visualizer newton_gl --out $R/learning` without `DISPLAY` (needs the M17/M18 checkpoints), then
+  `scripts/make_media.py --raw $R --learning $R/learning`. Learning curve: `readme_media.py curve [--robust]`, then `scripts/plot_learning.py`.
 - `ros2 launch applepic_bringup mission.launch.py [headless:=false capacity:=10 loops:=1]`: sim + detection + mission
 - `scripts/capture_camera.py out.png`: save an image from `/camera/image_raw` (sim running)
 - Stop a sim running in the background: by PGID (`set -m` then `kill -INT -- -$PID`), never by pattern.

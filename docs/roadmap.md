@@ -1,7 +1,7 @@
 # Roadmap
 
 What is done and what comes next. Each milestone has a criterion checked headless; the full criteria are in
-[`ai-workflow/KICKOFF.md`](ai-workflow/KICKOFF.md). Design decisions D1 to D22 are in [`decisions.md`](decisions.md).
+[`ai-workflow/KICKOFF.md`](ai-workflow/KICKOFF.md). Design decisions D1 to D33 are in [`decisions.md`](decisions.md).
 
 ## Done
 

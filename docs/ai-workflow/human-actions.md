@@ -9,8 +9,8 @@ After a kernel update, check `nvidia-smi`; if it fails, see `learning/README.md`
 - Plan rubber pads on both fingers and measure their friction on a real apple: at least 0.8, 1.0 for 9 cm apples. Tilt a board covered
   with the pad until the apple, kept from rolling, slides: friction = tan(angle), so 39° for 0.8 and 45° for 1.0.
 
-## Publishing (when you decide to)
-Create the GitHub repo and push yourself; sessions never do.
+## Publishing
+The repository is public on GitHub. Autonomous sessions never push: push yourself, or ask for it in an interactive session.
 
 ## After M22
 Run `make demo` with nothing else running and check it goes to the end: on 2026-12-28 it worked for about 2 min 30 s, then crashed (`blockers.md`).

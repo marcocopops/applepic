@@ -8,8 +8,6 @@ Keep this file under 40 lines. Older entries go to the "Done" section of `docs/r
 
 ## Last milestone: M22 — arm in the mission (2026-12-28, interactive)
 - Series of 3 runs, default orchard: 29/29 each, 987 to 992 s simulated, no pick missed. Seeds 7 and 123: 31/31 and 32/32 (one run each).
-- `/clock` was lost in 8 starts out of 18 when other simulations ran; fixed in `sim.launch.py` (0 out of 21).
-- D19 kept: without it an apple was thrown 40 m away (1 of 3 runs).
 - Not tested with the arm: coarse GPS, hard orchard, obstacles, moved trees.
 
 ## M21 — policy as the action `/pick` (2026-12-28)
@@ -35,6 +33,8 @@ Keep this file under 40 lines. Older entries go to the "Done" section of `docs/r
 - 2026-11-12 (interactive): docs reorganized (`docs/architecture.md`, `decisions.md`, `roadmap.md`, `media/`, `ai-workflow/`),
   README rewritten with visuals rendered headless (`scripts/record_media.py`, `make_media.py`), CI for build + unit tests.
   gitleaks on the full history: no leak. Measured: 29/29 (719 s, 725 s), hard orchard 29/29 (739 s), coarse GPS 28/29 (889 s).
+- 2026-12-29 (interactive): README rewritten around the arm, all visuals remade (commands in `CLAUDE.md`), learning curve measured on every
+  checkpoint (`learning/reports/learning_curve.json`), CI fixed for the new packages, local paths removed from the ONNX file (same outputs).
 
 ## Next milestone: M23 — auto-labelled dataset and trap scenes
 Human gate in `KICKOFF.md`.
