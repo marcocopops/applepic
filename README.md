@@ -21,7 +21,7 @@
 | 1. See | 2. Search | 3. Pick |
 |---|---|---|
 | ![The robot's camera image, each apple circled with its position](docs/media/see.gif) | ![Path of the robot around the six trees](docs/media/search.png) | ![The arm picks an apple and drops it in the basket](docs/media/pick.gif) |
-| Apples are found by their color. The camera height and angle are known, so a pixel gives a place on the ground, within 1.5 cm. | The robot circles each tree and remembers which ground it has already seen. It leaves once 99.5 % of it is covered. | It stops in front of the apple, looks again, and hands over to the arm. The basket tells whether the pick worked. |
+| Apples are found by their color. The camera height and angle are known, so a pixel gives a place on the ground, within 1.5 cm. | The robot circles each tree and remembers which ground it has already seen. It leaves once 99.5 % of it is covered. | It stops in front of the apple, looks again, and hands over to the arm. Then it counts the apples in the basket: if there is no new one, it tries again. |
 
 When the basket is full, the robot goes to the depot, unloads, and comes back to the same tree.
 
@@ -75,7 +75,9 @@ At first the arm picked nothing there: motor speeds and finger contacts differed
 ## What is not proven yet
 
 - **The grip is helped.** In Gazebo, the apple is attached to the gripper while both fingers squeeze it. Holding a real apple is not proven.
-- **The skill is sensitive to physics.** Computed twice as finely, success with errors falls from 92 % to 78 %, for an unknown reason.
+- **The skill depends on simulation settings.** The simulator computes contacts 480 times per second. At 960, which should be more accurate,
+  success with errors falls from 92 % to 78 %. We do not know why yet, and a real arm could show a similar drop.
+- **The basket count comes from the simulator.** It reads the positions of the apples in Gazebo. A real robot would need a sensor, such as a scale.
 - **The world is easy.** Flat ground, plain colors, constant light, known tree positions. The wheels pass through the apples.
 
 **Next:** scenes with traps (red objects, leaves, changing light), then nine full missions in three orchards, then the real robot. See the [roadmap](docs/roadmap.md).
