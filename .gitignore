@@ -41,3 +41,10 @@ docs/media/src/
 *.swp
 .vscode/
 .idea/
+
+# Realistic world (Newton + OVRTX): downloads and generated scenes
+sim_newton/downloads/
+sim_newton/out/
+
+# Notes that stay on this computer (performance of OVRTX: its license forbids publishing it)
+docs/private/

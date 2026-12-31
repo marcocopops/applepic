@@ -23,11 +23,19 @@ seed = 0   # of the grounds; evaluations use another one
 
 
 def world_variation(num_worlds):
-    """Fixed properties of each world, the same at every start: apple radius, bumps and ground friction."""
+    """Fixed properties of each world, the same at every start: apple size, bumps, ground, crate."""
     rng = np.random.default_rng(seed)
+    size, pile = np.arange(num_worlds) % len(c.DIAMETERS), np.arange(num_worlds) // len(c.DIAMETERS) % c.PILE_COUNT
+    known = {}
+    for pair in set(zip(size.tolist(), pile.tolist())):
+        known[pair] = c.filling(seed, *pair)
+    pairs = list(zip(size.tolist(), pile.tolist()))
     (x0, x1), (y0, y1) = c.PICK_ZONE
     return {
-        'radius': np.array(c.DIAMETERS)[np.arange(num_worlds) % len(c.DIAMETERS)] / 2,
+        'radius': np.array(c.DIAMETERS)[size] / 2,
+        'size': size, 'pile': pile,
+        'others': np.stack([known[pair][0] for pair in pairs]),       # apples already in the crate
+        'drop': np.stack([known[pair][1] for pair in pairs]),         # where this one has to be let go
         'bumps': np.stack([rng.uniform(x0 - 0.05, x1 + 0.05, (num_worlds, c.BUMPS)),
                            rng.uniform(y0 - 0.05, y1 + 0.05, (num_worlds, c.BUMPS)),
                            rng.uniform(*c.BUMP_HEIGHT_RANGE, (num_worlds, c.BUMPS))], axis=-1),
@@ -67,6 +75,13 @@ def _set_up_model(_event):
             builder.shape_material_mu_torsional[shape] = torsional
             builder.shape_material_mu_rolling[shape] = rolling
             priority[shape], condim[shape] = 1, 6     # the ground imposes its friction and resists rolling
+        if '/Other' in label:
+            # Spawned at `OUT_OF_THE_WAY`.
+            x, y, z, diameter = variation['others'][world][int(label.split('/Other', 1)[1][0])]
+            transform = np.array(list(builder.shape_transform[shape]))
+            transform[:3] += np.array([x, y, z]) - c.OUT_OF_THE_WAY
+            builder.shape_transform[shape] = wp.transform(*transform)
+            builder.shape_scale[shape] = (diameter / 2, *list(builder.shape_scale[shape])[1:])
         if '/Mound' in label:
             # Spawned with their tops at the centre of the zone, level with the ground: shift each one.
             x, y, height = variation['bumps'][world][int(label.split('/Mound', 1)[1][0])]
@@ -90,7 +105,8 @@ def register():
 def variation_tensors(env):
     """`world_variation` as tensors on the device of the environment."""
     if not hasattr(env, '_applepic_variation'):
-        env._applepic_variation = {name: torch.as_tensor(value, dtype=torch.float32, device=env.device)
+        env._applepic_variation = {name: torch.as_tensor(value, dtype=torch.long if name in ('size', 'pile') else torch.float32,
+                                                         device=env.device)
                                    for name, value in world_variation(env.num_envs).items()}
     return env._applepic_variation
 

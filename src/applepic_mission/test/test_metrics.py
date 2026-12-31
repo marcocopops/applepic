@@ -45,3 +45,10 @@ def test_fail_when_picked_apple_still_in_world_or_counts_disagree():
     assert not off['checks']['counts_consistent']
     nogz = evaluate(_stats(), MANIFEST, picked, set(), 600, 200, 0.8, 900)
     assert not nogz['checks']['gz_queried']
+
+
+def test_arm_unloading_counts_the_apples_on_the_area_only():
+    stats = _stats(unloaded=5, picked=5)
+    m = evaluate(stats, MANIFEST, MANIFEST, WORLD | set(MANIFEST), 600, 200, 0.8, 900, on_area=MANIFEST[:4])
+    assert m['result'] == 'PASS' and m['apples_unloaded'] == 4 and m['unloaded_as_the_robot_believes'] == 5 and m['apples_left'] == MANIFEST[4:]
+    assert evaluate(stats, MANIFEST, MANIFEST, WORLD | set(MANIFEST), 600, 200, 0.85, 900, on_area=MANIFEST[:4])['result'] == 'FAIL'

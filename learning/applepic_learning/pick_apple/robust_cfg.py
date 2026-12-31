@@ -54,7 +54,7 @@ class RobustEventsCfg(EventsCfg):
     def __post_init__(self):
         for name in ('static_friction_range', 'dynamic_friction_range'):
             self.apple_friction.params[name] = c.ROBUST_PAD_FRICTION_RANGE
-        self.pick.params['recorded_share'] = 0.4
+        self.pick.params.update(recorded_share=0.4, look_share=0.8)
 
 
 @configclass
@@ -68,7 +68,8 @@ class RobustPickAppleEnvCfg(PickAppleEnvCfg):
     observations: RobustObservationsCfg = RobustObservationsCfg()
     events: RobustEventsCfg = RobustEventsCfg()
     rewards: RobustRewardsCfg = RobustRewardsCfg()
-    camera_error: CameraError = CameraError()
+    # Wrist camera of the standing arm: 1 mm in Gazebo. The rest is for the calibration and the flexible parts of a real one.
+    camera_error: CameraError = CameraError(noise=0.003, bias=0.012)
 
     def __post_init__(self):
         super().__post_init__()

@@ -272,3 +272,229 @@ New entries are appended by the autonomous sessions (see [`ai-workflow/`](ai-wor
   thrown about 40 m away and the bumper was hit: the simulator artefact D19 avoids, not a push a real robot would give.
 - **Limits:** the missed-pick path is covered by unit tests only, no pick was missed in these missions. Coarse GPS, hard orchard, obstacles and
   moved trees were not run with the arm. If `pick_server` dies the mission waits for ever.
+
+## D34 — Layout of the robot to build (2026-12-29, human decisions)
+- **Context:** the arm of the simulated robot cannot take an apple back from its basket, and the real robot will have to unload and sort. The
+  human is free to change everything (3D printing and wood) and accepts to redo part of the project.
+- **Decision:** drawing, positions and measurements in `learning/reports/robot_layout.md`.
+  - Arm at the front, turned towards the crate; removable crate just behind it, 10 seats (holes of 3.8 cm) for apples of 6 to 9 cm; cabin at the back.
+  - Driven wheels of 25 cm near the front of the crate, motors under it, caster at the back: chosen for long grass and slopes.
+  - Two cameras: one in the head, which also carries the RTK antenna and replaces the mast, and one on the wrist.
+  - All apples go in the crate. At the depot the arm takes them out one by one and makes two piles, good and bad.
+- **Rejected:** arm beside the crate (pick zone 29 cm to the side, hidden by the folded arm); arm between two crates (10 cm zone); motors at
+  the back with a front caster (tips at 27° instead of 34°, half of the weight on a small wheel in the grass); wrist camera alone (blind while
+  picking, sees 29 % of a held apple).
+- **Consequences:** D28 (mount, basket) will be replaced; the pick must be trained again; perception and navigation must be validated again.
+  Milestones R1 to R4 come before M23, whose images depend on the cameras. R1 (2026-12-29) changed the simulated robot, on the branch `robot-d34`:
+  `/pick` and the mission do not work there before R2 to R4, `main` keeps the previous robot.
+- **Later, not planned:** crates on the ground for good and bad apples, sorted again when there is nothing left to pick.
+- **Limit:** masses are estimates and the study is geometric, without contact.
+
+## D35 — Crate with a sloping floor instead of seats (2026-12-30, human decision)
+- **Context:** the human did not trust the ten holes of D34 to keep the apples, and saw that the space behind the bumper, beside the arm, was empty.
+- **Decision:** a plain box set 5° nose down, so that the apples roll towards the arm; it goes on to the bumper beside the arm. Walls 10 cm
+  high, 7 cm on the side of the arm. Found while testing it:
+  - three upright boards across the corners the gripper cannot reach (behind the arm, both front corners);
+  - 1 cm of foam on the walls: a finger can go between the wall and a small apple;
+  - the arm lets go of the apples in the back half, one by one, a few centimetres above the floor and where there is room: an apple on top of the
+    others can roll or jump over the front wall;
+  - the head goes up from 50 to 60 cm, otherwise the crate hides the whole pick zone from its camera (36 % seen, arm folded). Then, asked
+    by the human, a boom moves the camera 15 cm ahead of the head, 65 cm high: 75 % seen, and the arm passes 9 cm from it at the closest;
+  - a new folded pose, behind the bumper and above any pile seen in simulation.
+- **Rejected:** seats (harder to build, one place per apple to learn); 10 cm walls everywhere (the arm folds higher); a front wall of 8 cm (104 apples of 120 out)
+  or 6 cm (one apple lost over boards of 2 cm); the plain box without
+  boards and foam (only 79 apples of 119 could be taken out).
+- **Consequences:** R2 learns to put an apple in the crate, not in a chosen seat. The arm has to find the apples of the crate with its wrist camera.
+- **Limit:** empty it on level ground or nose down: nose up by 5°, a quarter of the apples stay in.
+
+## D36 — Pick policy for the robot to build (2026-12-30)
+- **Context:** R2, started by the human. The policy of D30 was trained for the old mount and basket.
+- **Decision:** same recipe and observations as D29 and D30, on the robot of D35. The release point is not learned: a rule (`drop_point`) picks the
+  reachable place with the most room and gives it to the policy. New file `learning/policies/pick_crate.onnx`; `pick_apple_robust.onnx` stays for `/pick` until R3.
+- **Correction (same day, R3):** this policy ignores the release point (26 cm away, median): the reward did not depend on it. Trained again in R3.
+- **Result:** apple in the crate and arm folded in 0.970 of the picks with all perturbations, crate holding 0 to 9 apples; 0.935 with the finer physics that cost M18 most (0.775).
+  Report: `learning/reports/r2_pick_crate.md`.
+- **Limit:** the apples of the crate do not move in training. With nine of them success is lower (0.92, 0.84 with finer physics). One training seed.
+
+## D37 — One look by the wrist camera, and the crate filled by counting (R3, 2026-12-30)
+- **Context:** `/pick` on the robot to build. The wrist camera is now on the robot, the R2 policy ignored its release point, and the crate has no seats.
+- **Decision:**
+  - The arm stops above the zone (four poses, one per quarter), jaw open, and measures the place and size of the apple once. The policy does the rest without seeing it.
+  - The release point comes from the number of apples already in the crate (`DROP_ORDER`, new goal field `in_crate`). No camera looks into the crate.
+  - Policy trained again with that single measurement and a reward for the release point. Same file `pick_crate.onnx`.
+  - Safety nets around the policy: another look when nothing is held after 5 s (three at most), jaw opened when the arm waits 1 s above the crate, jaw opened again when it touches an apple already let go.
+- **Rejected:** measuring during the approach (the apple is in the picture for 0.3 s only); looser rule for holding an apple in Gazebo (it would hide real misses).
+- **Result:** 164 apples of 180 in Gazebo (17 series of 18 reach 8 of 10). In training: 0.917 in the crate, 0.891 with the release point within 5 cm. Report: `learning/reports/r3_pick_gazebo.md`.
+- **Consequences for R4:** the mission must fill `in_crate`, and should use `seen` or detect the apple again after a miss, because it may have rolled away.
+- **Limit:** less room for the last three apples, worse nose up. One training seed.
+
+## D38 — Mission on the robot to build (R4, 2026-12-30)
+- **Context:** the mission still had the camera view, the pick place and the clearances of the old robot.
+- **Decision:**
+  - The robot stops with the apple 31 cm ahead of the axle and 5 cm to the left, within 8 mm along its path: the head camera still sees it, and the arm is far from the edges of its zone.
+  - The head camera sees the horizon: the search counts the ground up to 2.5 m only, from 38 cm ahead of the axle. Detections seen through the crate are dropped, they are stored apples.
+  - Trunks are kept at 66 cm from the stop point: the axle is at the front, so the rear corners turn at 51 cm. After a bump the robot backs off for 3 s instead of 2.
+  - An apple that disappears twice at the same place may be hidden by the robot: the arm looks there with its own camera, instead of the robot trying again for ever.
+- **Result:** default orchard, 3 runs: 83, 97 and 97 % unloaded, at most 1075 s simulated. Seeds 7, 123 and 2024, one run each: 94, 88 and 94 %. In all 171 apples of 186 (92 %), no bump.
+- **Limit:** a missed apple is lost, because it rolls away for ever in Gazebo (up to 300 m); grass would stop it. Left as it is: rolling resistance would have to be chosen without
+  a measurement. Lower than M22 (29/29 with the old robot), whose pick missed nothing in three runs. Obstacles were only tried in the unit tests; coarse GPS, hard orchard and moved trees not at all.
+
+## D39 — Simulation first, in a second, realistic world (2026-12-30, human decision)
+- **Context:** the human wants the simulation pushed as far as possible before any hardware, and faithful to the robot to build. Gazebo has no grass that touches, no light, no grip by friction.
+- **Decision:** Gazebo gets the minimum of realism (D40). The realistic simulation is a second world made with Newton (physics of the training) and OVRTX (RTX rendering
+  without the Isaac Sim application), with the same ROS 2 topics, so that the mission, the perception and `/pick` run in both. Gazebo stays the reference until the new
+  world does as well. M23 to M25 wait: images and final validation belong in the realistic world.
+- **Rejected:** more realism in Gazebo (its engine and renderer set the limit); the Isaac Sim application (D22).
+
+## D40 — `orchard_real.yaml`: what Gazebo can give (T1, 2026-12-30)
+- **Context:** apples were identical balls that rolled for ever.
+- **Decision:**
+  - Rolling resistance: a C++ system (`applepic_gz_plugins`) puts a torque against the rotation of an apple that touches the ground, at most 4 mm times the force of the ground (middle of
+    `ROLLING_FRICTION_RANGE`, assumed). Same law as the training, and it holds an apple still on a gentle slope. Only in worlds whose config asks for it.
+  - Contact shape of an apple: six spheres in a ring, uneven by 3 %. The default engine (DART with ODE contacts) treats an ellipsoid as a sphere, and meshes roll badly.
+  - Picture of an apple: its own mesh and painted skin (four kinds, blemishes, stalk). Grass: one mesh per tree and shade, 3000 blades/m2, mown 2 to 5 cm with patches of 6 to 13 cm; the cameras see it, nothing touches it.
+- **Rejected:** `<velocity_decay>` and damping (an apple would creep on any slope); a gz system in Python (1 kHz for every apple); the Bullet engine (it ignores the collision masks, D32).
+- **Limit:** all numbers of the grass and of the shapes are assumed. No green or yellow apple: the HSV detector cannot see one. The robot drives through the grass without bending it.
+- **Result:** ball pushed at 0.5 m/s stops within 2 mm of the computed distance. `/pick`: 51 of 60, 4 of 10 for the half-green apples and 47 of 50 for the others; the wrist camera measures an apple from
+  its red outline. One mission: 28 of 29. The contact of the apples with the ground is computed in the system: reading it from Gazebo cost a third of the speed.
+
+## D41 — Emptying the crate: many tries, and an arm that notices when it is blocked (T2 step 1, 2026-12-31)
+- **Context:** the 120 apples of 120 of D35 came from a planner that knew the true places and did not move the arm.
+- **Decision:** `scripts/check_unload.sh` plays the whole movement in Gazebo, with errors on what the robot knows. The new planner (`learning/scripts/unload_arm.py`) keeps the grasp with the most
+  room around the fingers. A missed apple is looked at again. A joint 0.15 rad from its target for 0.2 s means that the arm is blocked: it takes the apple back over the crate, opens, and starts again.
+  An apple that lies on others goes first. In this check the fingers go through the foam, as D35 assumes; the xacro does not change.
+- **Result:** with every error (place 1 cm, joints 0.01 rad, bending): 119 apples of 120 out, 1 fallen beside the robot, 64 % of the tries succeed, 19 s simulated per apple. Report: `learning/reports/unload.md`.
+- **Rejected:** more precision (at exact places a third of the tries fail too); a blind arm (a jam cost three whole crates).
+- **Limit:** the arm is low for the walls: with the gripper upright it lifts an apple by 5 cm. Apples still fall, mostly after a jam near the wall. No camera, no pile, glue in the gripper.
+
+## D42 — GO for the realistic world: OVRTX path tracing, physics on the CPU (T3a, 2026-12-31)
+- **Context:** the two cameras of the robot, the physics and ROS had to run together on this laptop.
+- **Decision:** go on with T3b, with OVRTX path tracing (figures in `docs/private/`, not published: license of OVRTX). The project is `sim_newton/`, with its own environment; it reuses the xacro and
+  the generators of apples and grass. Physics with the MuJoCo solver of Newton on the CPU, contact settings and 480 Hz of the training: 5 times real time, against 0.4 on the GPU for one robot.
+- **Rejected:** OVRTX Minimal (poor light) and Newton Warp (no sky).
+- **Limit:** OVRTX is free to download but not open source (NVIDIA Software License, NVIDIA hardware only): it stays a development tool, nothing on the robot depends on it. Pictures of bark, soil and sky: Poly Haven, CC0.
+
+## D43 — The realistic world has the topics of Gazebo, and nothing but friction holds an apple (T3b, 2026-12-31)
+- **Context:** T3b: same robot and same ROS topics as Gazebo, so that perception and `/pick` run unchanged.
+- **Decision:**
+  - One process (`sim_newton/scripts/ros_world.py`, launch file `sim_newton.launch.py`): ROS Jazzy works with the packages of `sim_newton/.venv`. Physics and topics in one thread, images in another.
+    `/gripper/holding` means that both fingers touch the same apple, the rule of the training. `apple_holder` is not started, and the commands of the servos are not corrected as they are for Gazebo.
+  - Physics: MuJoCo's `noslip` pass (things at rest crept by 1 to 3 mm/s), wheel motors that hold their position, fingers that collide with the crate, one friction per material (pads 1.0, wheels 0.8, ground 0.55, apple 0.4;
+    the last three assumed). Wheels touch the apples, unlike in Gazebo (D19): the robot climbs on one and turns aside, nothing is thrown.
+  - Four faults of the robot that Gazebo hid, corrected for both worlds: (1) the arm waited for ever to be within 0.03 rad of its look pose, which servos under load do not reach; it now measures as soon as it stands still.
+    (2) Bare reddish soil was taken for apples: lowest saturation 140 instead of 100. (3) Blades in front of an apple cut it in pieces and the largest one was measured: the pieces are joined (9 px).
+    (4) An arm that jams before it is folded, the apple already in the crate, made a pick without end: the time limit and a cancel had no effect there. The pick now ends 10 s after either.
+- **Results:** six series of ten apples (seeds 6 7 8 9 10 12): 60 of 60 in the crate, 58 at the first try, 12.6 s each (50 of 60 before the corrections of the views). Same series in Gazebo: 56 of 60 (51 in T1).
+  Slippery pads: friction 0.6, 19 of 20; 0.45, below the training range, 19 of 30: the apple slips, rolls 6 to 17 cm and is often not seen again. The pads of the real fingers matter.
+  Square of 4.9 m: `/odom` within 0.7 cm, wheels alone 7 cm, GPS mode 4.6 cm. Head camera, 55 pictures: 111 apples of 143, 7 false (238 before), 0 of the 14 half-green ones.
+- **Rejected:** two processes (not needed); a convex hull around the pieces (no better on 40 pictures).
+- **Limit:** the grass still touches nothing. The robot stands still during the picks, on one place per seed. Half-green apples far from the robot are still missed by the head camera.
+
+## D44 — The mission runs in the realistic world, and an apple must have the size of an apple (T3c, 2026-12-31)
+- **Context:** T3c: the whole mission in the Newton + OVRTX world. The basket sensor, the unloading and the scoring needed Gazebo.
+- **Decision:**
+  - `mission.launch.py simulator:=newton` starts the same detector, `/pick`, basket and mission nodes on the other world. The basket sensor counts from `/world/poses`. Newton cannot remove a body, so unloaded
+    apples are laid on a heap 2.6 m from the depot (`basket.py`, `heap_place`): done by the simulator, not by the arm, as in Gazebo.
+  - The detector rejects a red spot narrower than 3 cm at its distance (half of the smallest apple; `min_width` of `apple_detector`, `width_on_plane`). First missions: 10 of 29 and 10 of 31 apples when the 1800 s
+    were over. Of 139 attempts to pick, 110 were for nothing: specks of bare soil 1 to 2 cm wide just in front of the robot. The detector knew the color of an apple, not its size.
+  - Trunk fixes of the localization: only with a coarse GPS, in both worlds (`coarse_gps` of `launch_args.py`, `use_trunks` of `localizer`), the rule the mission already had for its anchor. The head camera of the
+    new robot (D34) sees the wooden boards of the robot, and the detector took them for a trunk 0.35 to 0.4 m ahead; the filter accepts every trunk. **No mission with RTK had been tried on the new robot:**
+    in Gazebo it believed itself at the first tree after 8 s and never picked an apple; in this world it was reset 175 times and the robot drove off the ground. A trunk less than 0.5 m ahead is now ignored (`trunk_min_ahead`).
+  - The simulated gyro gives the mean rate since its last message, as a real one does, and no longer the rate at one instant.
+- **Results:** same two missions after the correction, exact pose, friction only: seed 42 28 of 29 in 1523 s, seed 7 28 of 31 in 1510 s. The four apples left are half green. Every arm that found an apple put it in the crate (56 of 56).
+  RTK GPS: one tree 4 of 4, position within 6 cm; six trees, seed 123: 26 of 32 in 1738 s, position error 3 cm on average, 5.5 cm at 95 %, 72 cm at worst (4 resets of the filter).
+  Same mission in Gazebo: 27 of 32 in 1564 s, 7 cm at worst, no reset.
+  **Over the three missions of six trees, 69 red, dark or striped apples of 69 were unloaded, and 13 half-green ones of 23:** the color mask is the limit, not the arm.
+  Gazebo with the same detector, exact pose, seed 42: 29 of 29 in 1078 s (28 in T1).
+  On 30 recorded pictures the size test loses none of the 62 apples found; on 374 pictures of the first missions, 3 sightings of 116.
+- **Rejected:** 4 cm (removes the last false spots, 2.5 m away, but 13 sightings of 116).
+- **Limit:** the trunk detector knows the plain brown trunks of Gazebo, not bark (0 of 30 seen): coarse GPS cannot work in this world. A wheel can run onto an apple and slide off it: 0.3 m sideways or backwards
+  that the wheels do not measure, and the filter needs 1 to 3 s to accept the GPS again (3 times in the mission of seed 123; probable cause, seen only in the numbers).
+  27 % of the mission still goes into picks for nothing (seed 42), now 22 cm (median) from the place of a true apple.
+  Probable cause, not proven: the place seen from far is wrong on the uneven ground (T3b: 4 to 18 cm), so an apple already taken leaves a ghost beside it.
+  About 450 s longer than Gazebo on the same orchard (1078 s). One run per seed.
+
+## D45 — Emptying the crate without glue: the verdict waits for a better grasp, not for another robot (T2, 2026-12-31)
+- **Context:** T2 had 15 min left of its 2 h 30. The grip by friction (step 4) and the views of the camera (step 2) say more about the design than the ROS action (step 3), so these two were done.
+- **Decision:** the design of the robot stays as it is, the verdict stays open, `unload:=arm` is not added to the mission (criterion not met). `sim_newton/scripts/check_unload.py` is the reference check from now on, not the
+  Gazebo one, whose glue hides the slips. The robot corrects the position its encoders show, and the jaw squeezes with a constant torque.
+- **Result:** 106 apples of 120 out by friction, 13 fallen, 1 left; 51 of 52 of 6 cm, 43 of 55 of 9 cm. A 9 cm apple slips when it sits near the fingertips (1 try of 13 succeeds beyond 114 mm); the floor of the
+  crate stops the fingers from going lower. Four fixed poses of the wrist camera see 97 % of the apples of a full crate at least half; the folded pose sees none.
+- **Rejected:** grippier pads (friction 1.3: 29 of 40 of the 9 cm apples, 31 and 34 at 1.0).
+- **Limit:** no true-position-free run, no pile, no training inside the crate, no variant of the robot measured. Perfect balls. The four poses are computed, checked on pictures of two crates; no detector ran on them.
+
+## D46 — The camera knows how the robot leans, and a robot caught on a trunk gets free (T3d, 2026-12-31)
+- **Context:** 22 to 30 % of a mission in the realistic world went into picks for nothing. The same two missions played again with the code of D44 gave 10 of 29 and 20 of 31 instead of 28 and 28: **one good run of
+  each had hidden two faults.** Seed 7 spent its time around one tree on apples that were not there; seed 42 was caught on a trunk and turned around it.
+- **Decision:**
+  - The detector adds the pitch and the roll of `/imu` to the pose of the head camera (`use_tilt` of `apple_detector`). It took the robot for level; on 1 to 2 cm of bumps it leans by up to 2.5 degrees, and an apple 2.5 to 3 m
+    away was misplaced by 23 cm (median), now 7. An apple seen from two places became two apples. The simulated IMU has errors on both angles: 0.5 degree constant, drawn once per run, and 0.2 degree of noise (assumed).
+  - An approach checks its room again once the robot has turned toward the apple, where it can still turn (`approach_slack`). The room was only computed from the place where the apple was chosen; the robot may back off before turning.
+  - An escape from a bump that turned the robot or hardly moved it counts as blocked, and the robot tries the other way (`BumpEscape._held`). A trunk behind a wheel held the robot while the bumper felt nothing: it went on for
+    hundreds of seconds, in both worlds. Three recorded poses: free after 8 s and one bump; the old escape needed 58 s and 12 bumps on the first one (the only one tried with it).
+  - Option `looks:=2` (`LOOKS=2 scripts/e2e_mission.sh`): the ground around a tree must be seen from two directions at least 70 degrees apart. Off by default.
+- **Results:** one run each, friction only in the realistic world. Seed 42: 22 of 29 in 954 s, 57 s lost for nothing (243 and 416 s before). Seed 7: 28 of 31 in 1095 s, 19 s lost (473 and 337 s before).
+  Seed 123 with RTK GPS: 27 of 32 in 1198 s (26 in 1738 s before). These three ran before the correction of the escape; none of them bumped. Seed 42 with `looks:=2`, final code: 26 of 29 in 1278 s.
+  Gazebo, seed 123, RTK GPS, final code: **25 of 32 in 1279 s, under the 80 % asked** (27 in 1564 s before).
+  Over the three missions of the realistic world with one look, 68 red, dark or striped apples of 69 and 9 half-green ones of 23 (69 and 13 in T3c): the robot that chased ghosts looked around more, and found some of them by luck.
+  The 7 apples left in Gazebo are all half green.
+- **Checked by a series** (same day, final code, Gazebo, `orchard_real.yaml`, RTK GPS, one look, two runs per seed): seed 42 27 and 26 of 29, seed 7 31 and 29 of 31, seed 123 25 and 25 of 32. Median 91 %, minimum 78 %:
+  **the series fails**, 80 % is asked of every run. 138 red, dark or striped apples of 138 and 25 half-green ones of 46. Position error 1 cm on average, 12 cm at worst; one bump in six missions.
+  In front of 16 of the 21 apples left, the robot had stopped, and the second look of the head camera (`ArmPick.step`) gave the apple up as gone; the other 5 were never tried. Only the red mask can explain why no other color is
+  lost, but the pictures were not kept: not proven. When an apple vanishes, the arm goes and looks with the wrist camera only the second time.
+  One tree in the realistic world, RTK GPS, final code: 4 of 4 in 198 s (one run, filmed for the report).
+- **Rejected:** forgetting an apple that the camera should see and does not: it removes ghosts, but also true apples half hidden by the grass (3 to 5 of about 14 in the recordings).
+- **Limit:** the gain depends on the IMU. Recorded pictures replayed: 97 tracks with no apple for a level robot, 22 on average with a constant error of 0.5 degree, 30 with 1 degree. On the real robot the IMU must be zeroed: read it, turn the
+  robot by 180 degrees on the spot, read it again; half the sum is its error.
+
+## D47 — With an apple in it, the gripper stays upright; the robot stays as it is for the crate (step 1 of the full mission, 2026-12-31)
+- **Context:** 106 apples of 120 out by friction (D45). The traces of the slips show the apple swinging between the two fingers when the gripper leans by more than about 50 degrees, sometimes upside down.
+- **Decision:** the planner limits the lean of a loaded gripper (30, then 40, then 50 degrees) and builds the way out (up, over the wall, down) instead of drawing it at random. Apples are put down in front of the robot, from its right to
+  8 cm left of its axis; nowhere further left. Grasps 6 to 12 mm deeper than usual are tried first. New orchard `orchard_red.yaml`: `orchard_real.yaml` without half-green apples.
+- **Result (Newton, final code, one run each):** crates of T2 120 of 120, none fallen; uneven apples of `orchard_red.yaml` 115 of 120, 1 fallen; the same with other errors and wrong sizes 119 of 120, none fallen.
+- **Corrects D45:** the floor does not stop the fingers from going lower; a fault of the planner refused every deeper grasp.
+- **Not needed, so not done:** a grasp learned in the crate, variants of the robot (lower wall, higher arm, flap).
+- **Limit:** the second series meets the criterion by one apple. Small apples against the right wall may stay. In Gazebo, with its glue, one crate gave 5 of 10: that check is no longer a reference for the emptying.
+
+## D48 — The apples of the crate are found by fitting spheres to four pictures at once, without learning (step 2 of the full mission, 2026-12-31)
+- **Context:** the apples touch, so their red outlines join and the method of `/pick` (one outline, one apple) does not work. The arm needs places within 1 cm (D41).
+- **Decision:** `crate_view.py` looks for the spheres, inside the crate of the URDF, that explain the four pictures of the wrist camera together: colour inside and outside, outlines, no overlap. Before that the robot
+  corrects its joint angles on the edges of the boards. No learned detector. It uses neither the count nor the sizes known from the picks: they stay free for a check.
+- **Result (realistic world, pictures not used for the tuning, 193 visible apples):** 95.3 % within 1 cm with joints wrong by 0.01 rad (84.5 % without the correction), 96.9 % with exact joints; 12 empty crates of 12 seen as empty.
+- **Limits:** the colours are those of this wood under this light: blurred, noisy pictures with an exposure wrong by 20 % give ghosts (5 empty crates of 12 not seen as empty). Red apples only. About 11 s of computing for a full crate on this laptop.
+
+## D49 — The arm empties the crate itself at the depot, and lays the apples in one carpet (step 3 of the full mission, 2026-12-31)
+- **Context:** until now the simulator moved the apples at the depot. Three trips bring about 30 apples, and the robot must not drive over them.
+- **Decision (human):** one carpet of rows of three, 11.5 cm apart, in a marked area of 1.5 x 0.9 m. The robot comes from the orchard side, fills the two farthest free rows, backs off by 23 cm, goes on, and leaves in reverse. Refused: ten places
+  per stop without moving, 1 cm between apples, reached 21 times of 24 by the planner against 24 of 24.
+- **How:** action `/unload` (look, one apple, put down, look again). The arm holds still while a process of its own finds the apples and another plans. It gives up after 3 looks without a grasp or 8 failures; with one or two places left and no way, it asks for
+  the robot to move instead. The drive at the depot is a separate part (`depot.py`), ready for the mission.
+- **Corrects D47:** the apples left against the right wall were not out of reach; the planner took their contact with the wall for a collision. The series of step 1 again (`orchard_red.yaml`, seed 0): 119 of 120, none fallen (115 and 1 before).
+- **Result (realistic world, RTK GPS, joints wrong by 0.01 rad, final code, two seeds, one run each):** 30 of 30 and 30 of 30 on the area, 315 to 370 s per crate.
+- **Also:** in the ROS world the foam of the crate now gives way under the fingers as in the unloading check (D35); `/pick` after that: 10 of 10, one series.
+- **Limits:** an apple that falls outside is not looked for (one of 60, it touched a wheel); the robot is told the number of apples; red apples only.
+
+## D50 — The whole mission without any true position: the arm empties the crate, the mission counts its apples itself (step 4 of the full mission, 2026-12-31)
+- **Context:** the mission still used two things of the simulator: the crate emptied by a service that moved the apples, and a count of the crate taken from the true poses ("a scale").
+- **Decision:** `unload:=arm`. `depot.DepotRun` replaces the end of GOTO_BASE and UNLOAD. The mission adds an apple when `/pick` says it worked, and takes the number left from `/unload`. In 481 picks of older logs, `/pick` and the true count agreed 480 times.
+  A full crate of which the arm takes nothing ends the mission instead of going round for ever. The robot starts beside the marked area, not on it.
+- **Scoring:** an apple counts when it lies on the marked area at the end, in truth. What the robot believes is written beside it, and does not count.
+- **Result (realistic world, `orchard_red.yaml`, RTK GPS 2 cm, joints wrong by 0.01 rad, the time of computing counts, one run per seed):**
+
+| Seed | On the area | Trips | Lost at the depot | Picks missed | Simulated time | Of which emptying | Distance |
+|---|---|---|---|---|---|---|---|
+| 42 | **28/29** (97 %) | 3 | 0 | 0 | 2048 s | 951 s | 188 m |
+| 7 | **30/31** (97 %) | 4, the last one with an empty crate | 0 | 0 | 2252 s | 1090 s | 221 m |
+
+  Criterion: 85 % on seed 42: met. The robot believed the right number both times. Emptying: 58 tries of 65 bring an apple out, not counting two looks without a way in.
+- **The two apples left:** seed 42, 6 cm, behind a tuft of grass 1.45 m from the trunk, already missed in older missions (`blockers.md`). Seed 7, seen 39 times 0.6 m from the trunk, but no approach was judged safe from any place where the robot stood.
+- **Filming:** `ros_world.py --log` writes every pose at 10 Hz, `film_mission.py` renders them afterwards with any camera.
+- **Limits:** two runs, one per seed; red apples only; tree positions known in advance. The wheels stay 6 cm or more from the apples laid. A few apples roll once put down, by up to 19 cm, still on the area. An apple lost on the way is not looked for.
+
+## D51 — The README shows the realistic world, filmed from the log of a mission (step 5 of the full mission, 2026-12-31)
+- **Context:** the README showed Gazebo, where the simulator took the apples out of the crate and glued them to the gripper.
+- **Decision:** one trip of the mission of seed 42 (D50), rendered again from its poses by `readme_shots.py` with cameras that do not move: easier to follow, and light once compressed, because only what moves is stored.
+  Gazebo keeps one image, beside the realistic world, at the same place through the same camera (`gazebo_twin.py`). `record_media.py`, which filmed Gazebo, is removed.
+- **Format:** animated WebP instead of GIF, for the page of the prototype tests too: `docs/media/` goes from 20 MB to under 10. GitHub does not play an MP4 of the repository inside a README.
+- **Rejected:** a camera that follows the robot (`film_mission.py`): all the grass changes in each picture, 120 MB for the mission.
+- **No figure on the speed or memory of OVRTX** in the repository: its license forbids it. The few that had slipped in are gone; the squashed commit does not carry the old ones.

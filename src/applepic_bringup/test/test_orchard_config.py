@@ -5,6 +5,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchContext
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
 from launch_ros.actions import Node
 from launch_ros.utilities import evaluate_parameters
 import pytest
@@ -20,6 +21,8 @@ def _orchard_params(launch_file, **launch_args):
 
     def walk(entities):
         for entity in entities:
+            if entity.condition and not entity.condition.evaluate(context):
+                continue
             if isinstance(entity, DeclareLaunchArgument):
                 entity.execute(context)
             elif isinstance(entity, OpaqueFunction):
@@ -33,7 +36,8 @@ def _orchard_params(launch_file, **launch_args):
                 saved = dict(context.launch_configurations)
                 context.launch_configurations.clear()
                 for name, value in entity.launch_arguments:
-                    context.launch_configurations[name] = value.perform(_with(context, saved))
+                    context.launch_configurations[name] = perform_substitutions(
+                        _with(context, saved), normalize_to_list_of_substitutions(value))
                 walk(description.entities)
                 context.launch_configurations.clear()
                 context.launch_configurations.update(saved)
@@ -54,15 +58,18 @@ def _with(context, configurations):
     return other
 
 
+@pytest.mark.parametrize('simulator', ['gazebo', 'newton'])
 @pytest.mark.parametrize('launch_file, nodes', [
     ('sim.launch.py', {'localizer'}),
     ('perception.launch.py', {'localizer'}),
     ('mission.launch.py', {'localizer', 'mission'}),
     ('demo.launch.py', {'localizer', 'mission', 'mission_viz'}),
 ])
-def test_orchard_config_reaches_every_node(launch_file, nodes):
+def test_orchard_config_reaches_every_node(launch_file, nodes, simulator):
+    if simulator == 'newton' and launch_file != 'mission.launch.py':
+        pytest.skip('only the mission has the choice')
     default = os.path.join(get_package_share_directory('applepic_gazebo'), 'config',
                            'orchard.yaml')
-    assert _orchard_params(launch_file) == dict.fromkeys(nodes, default)
-    given = _orchard_params(launch_file, orchard_config='/some/where/moved.yaml')
+    assert _orchard_params(launch_file, simulator=simulator) == dict.fromkeys(nodes, default)
+    given = _orchard_params(launch_file, simulator=simulator, orchard_config='/some/where/moved.yaml')
     assert given == dict.fromkeys(nodes, '/some/where/moved.yaml')

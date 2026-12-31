@@ -4,7 +4,7 @@ import os
 
 import yaml
 
-from applepic_gazebo.orchard import build_manifest, build_world_sdf, generate_apples, load_config
+from applepic_gazebo.orchard import build_manifest, build_world_sdf, generate_apples, load_config, write_assets
 
 
 def _default_config():
@@ -29,8 +29,11 @@ def main(argv=None):
     if args.seed is not None:
         config['seed'] = args.seed
     apples = generate_apples(config)
+    assets = os.path.splitext(args.output)[0] + '_assets'
+    if 'shape' in config['apples'] or 'lawn' in config.get('grass', {}):
+        write_assets(config, apples, assets)
     with open(args.output, 'w', encoding='utf-8') as f:
-        f.write(build_world_sdf(config, apples))
+        f.write(build_world_sdf(config, apples, assets))
     manifest_path = args.manifest or os.path.splitext(args.output)[0] + '_apples.yaml'
     with open(manifest_path, 'w', encoding='utf-8') as f:
         yaml.safe_dump(build_manifest(config, apples), f, sort_keys=False)

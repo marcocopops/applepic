@@ -4,7 +4,7 @@ import numpy as np
 import torch
 
 from applepic_learning import so101
-from applepic_learning.pick_apple.estimate import AppleEstimate, CameraError, believed_gripper
+from applepic_learning.pick_apple.estimate import AppleEstimate, CameraError, SingleLook, believed_gripper
 
 STEP = 1 / 30
 IDENTITY = torch.tensor([[0.0, 0.0, 0.0, 1.0]])
@@ -101,3 +101,25 @@ def test_only_due_environments_get_a_camera_frame():
     estimate.update(torch.ones(2, 3), torch.ones(2, dtype=torch.bool), place, turn, torch.tensor([True, False]))
     assert all((getattr(estimate, k)[1] == v).all() for k, v in before.items())
     assert estimate.blind[0] < 0.4 and estimate.held[0]
+
+
+def test_single_look_follows_the_gripper_and_not_the_pushed_apple():
+    n, still = 3, torch.tensor([[0.0, 0.0, 0.0, 1.0]]).repeat(3, 1)
+    grip = torch.tensor([[0.03, 0.0, -0.10]]).repeat(n, 1)
+    estimate = SingleLook(n, STEP, 'cpu', CameraError(noise=0.0, bias=0.0, diameter=0.0), grip)
+    estimate.start(torch.ones(n, dtype=torch.bool))
+    apple, hand, no, yes = torch.tensor([[0.3, 0.1, 0.04]]).repeat(n, 1), torch.zeros(n, 3), torch.zeros(n, dtype=bool), torch.ones(n, dtype=bool)
+    hand[:] = torch.tensor([0.28, 0.13, 0.14])
+    estimate.update(apple, no, hand, still)
+    estimate.update(apple + 0.02, no, hand, still)                    # pushed: the robot does not know
+    assert torch.allclose(estimate.measured, apple)
+    estimate.update(apple, yes, hand, still)
+    assert torch.allclose(estimate.measured, hand + grip + torch.tensor([0.0, -0.015, 0.0]))     # not further along the fingers
+    estimate.update(apple, yes, hand + 0.1, still)
+    assert torch.allclose(estimate.measured, hand + 0.1 + grip + torch.tensor([0.0, -0.015, 0.0]))
+    estimate.update(apple, no, hand + 0.1, still)
+    left = estimate.measured.clone()
+    estimate.update(apple, no, hand, still)
+    assert torch.allclose(estimate.measured, left)                    # stays where it was let go
+    estimate.put(torch.tensor([True, False, False]), apple)
+    assert torch.allclose(estimate.measured[0], apple[0]) and torch.allclose(estimate.measured[1:], left[1:])

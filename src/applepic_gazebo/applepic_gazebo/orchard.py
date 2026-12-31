@@ -5,11 +5,15 @@ apple trees and red apples scattered on the ground around each tree with a fixed
 Also produces a ground-truth apple manifest used later for evaluation.
 """
 import math
+import os
 import random
 from dataclasses import dataclass, replace
 from xml.sax.saxutils import escape
 
 import yaml
+
+from applepic_gazebo.apple_shape import AppleShape, draw_shape, write_apple, write_obj
+from applepic_gazebo.lawn import lawn_blades, lawn_mesh, SHADES
 
 
 @dataclass(frozen=True)
@@ -20,6 +24,7 @@ class Apple:
     y: float
     variant: str = 'ripe'   # key of apples.variants in the config
     hidden: bool = False    # a grass tuft was planted right next to it
+    shape: AppleShape = None    # None: a sphere of apples.radius and apples.mass
 
 
 DEFAULT_VARIANT = {'color': [0.85, 0.05, 0.05]}
@@ -59,6 +64,9 @@ def generate_apples(config):
 
 def _dress_apples(config, apples):
     """Draw the look of each apple. Own generator: positions do not depend on these options."""
+    if 'shape' in config['apples']:
+        rng = random.Random(f'{config["seed"]}-shape')
+        apples = [replace(a, shape=draw_shape(rng, config['apples'])) for a in apples]
     variants = config['apples'].get('variants')
     hidden_ratio = config.get('grass', {}).get('hidden_ratio', 0.0)
     if not variants and not hidden_ratio:
@@ -77,7 +85,7 @@ def generate_grass(config, apples):
     tuft is kept clear of the trunk foot, which the localization needs to see.
     """
     gcfg = config.get('grass')
-    if not gcfg:
+    if not gcfg or 'lawn' in gcfg:
         return []
     rng = random.Random(f'{config["seed"]}-grass')
     r_min, r_max = config['apples']['ring']
@@ -108,6 +116,35 @@ def generate_grass(config, apples):
                                round(rng.uniform(-0.25, 0.25), 3)))
         out.append((ti, blades))
     return out
+
+
+def generate_lawn(config, apples):
+    """Blades of `grass.lawn` around each tree, see `lawn.lawn_blades`: the whole ring, and a tall tuft beside each hidden apple."""
+    gcfg = config.get('grass', {})
+    if 'lawn' not in gcfg:
+        return []
+    out = []
+    for ti, center in enumerate(config['trees']):
+        rng = random.Random(f'{config["seed"]}-grass-{ti}')
+        places = []
+        for a in apples:
+            if a.tree_index == ti and a.hidden:
+                angle = rng.uniform(0.0, 2.0 * math.pi)
+                places.append((a.x + gcfg['hidden_offset'] * math.cos(angle), a.y + gcfg['hidden_offset'] * math.sin(angle)))
+        tufts = (gcfg['blades_per_tuft'], gcfg['tuft_radius'], gcfg['height'], places)
+        out.append((ti, lawn_blades(rng.randrange(2**31), center, gcfg['lawn'], tufts)))
+    return out
+
+
+def write_assets(config, apples, folder):
+    """Meshes and pictures of the apples and of the grass that `build_world_sdf` refers to with `assets=folder`."""
+    os.makedirs(folder, exist_ok=True)
+    for a in apples:
+        if a.shape:
+            write_apple(folder, a.name, a.shape, config['apples'])
+    for ti, blades in generate_lawn(config, apples):
+        for k, shade in enumerate(SHADES):
+            write_obj(os.path.join(folder, f'grass_t{ti}_{shade}.obj'), *lawn_mesh(blades[blades[:, 5] == k], config['grass']['blade_width']))
 
 
 def obstacle_clearance(obstacle, point):
@@ -224,7 +261,56 @@ def _obstacle(index, obstacle):
     </model>"""
 
 
-def _apple(apple, acfg):
+def _real_apple(apple, acfg, assets, height=None):
+    """An apple with its own shape. `height` of its centre: lying on flat ground by default."""
+    shape = apple.shape
+    z = shape.rest_height() + 0.001 if height is None else height
+    ixx, iyy, izz = shape.inertia
+    spheres = ''.join(f"""
+        <collision name="collision_{k}">
+          <pose>{x} {y} {h} 0 0 0</pose>
+          <geometry><sphere><radius>{r}</radius></sphere></geometry>
+          <surface>
+            <friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction>
+            <contact><collide_bitmask>0x02</collide_bitmask></contact>
+          </surface>
+        </collision>""" for k, (x, y, h, r) in enumerate(shape.spheres))
+    file = f'file://{os.path.join(os.path.abspath(assets), escape(apple.name))}'
+    return f"""
+    <model name="{escape(apple.name)}">
+      <pose>{apple.x} {apple.y} {z:.4f} {' '.join(map(str, shape.rpy))}</pose>
+      <link name="link">
+        <inertial>
+          <mass>{shape.mass}</mass>
+          <inertia><ixx>{ixx:.3e}</ixx><iyy>{iyy:.3e}</iyy><izz>{izz:.3e}</izz>
+            <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+        </inertial>{spheres}
+        <visual name="visual">
+          <geometry><mesh><uri>{file}.obj</uri></mesh></geometry>
+          <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse><specular>0.2 0.2 0.2 1</specular>
+            <pbr><metal><albedo_map>{file}.png</albedo_map><roughness>0.45</roughness><metalness>0.0</metalness></metal></pbr></material>
+        </visual>
+      </link>
+    </model>"""
+
+
+def _lawn(tree_index, assets):
+    visuals = ''.join(f"""
+        <visual name="{shade}">
+          <geometry><mesh><uri>file://{os.path.join(os.path.abspath(assets), f'grass_t{tree_index}_{shade}.obj')}</uri></mesh></geometry>
+          {_material(*color).replace('<material>', '<material><double_sided>true</double_sided>')}
+        </visual>""" for shade, color in SHADES.items())
+    return f"""
+    <model name="grass_t{tree_index}">
+      <static>true</static>
+      <link name="link">{visuals}
+      </link>
+    </model>"""
+
+
+def _apple(apple, acfg, assets='.', height=None):
+    if apple.shape:
+        return _real_apple(apple, acfg, assets, height)
     r, m = acfg['radius'], acfg['mass']
     look = acfg.get('variants', {}).get(apple.variant, DEFAULT_VARIANT)
     bruise = ''
@@ -281,8 +367,8 @@ def _grass(tree_index, blades, gcfg):
     </model>"""
 
 
-def build_world_sdf(config, apples=None):
-    """Return the full SDF world as a string."""
+def build_world_sdf(config, apples=None, assets='.'):
+    """Return the full SDF world as a string. `assets`: folder of `write_assets`, for configs with `apples.shape` or `grass.lawn`."""
     if apples is None:
         apples = generate_apples(config)
     check_obstacles(config, apples)
@@ -327,6 +413,13 @@ def build_world_sdf(config, apples=None):
       <specular>0.2 0.2 0.2 1</specular>
       <direction>-0.3 0.2 -0.9</direction>
     </light>"""]
+    rolling = config['apples'].get('rolling_resistance')
+    if rolling:
+        parts.append(f"""
+    <plugin filename="libapplepic_rolling_resistance.so" name="applepic::RollingResistance">
+      <prefix>apple_</prefix><ground>ground</ground>
+      <rolling>{rolling['rolling']}</rolling><torsional>{rolling['torsional']}</torsional>
+    </plugin>""")
     ground = config['ground']
     parts.append(_ground(ground.get('center', [0.0, 0.0]), ground['size']))
     parts.append(_depot(config['depot']['position'], config['depot']['size']))
@@ -335,9 +428,11 @@ def build_world_sdf(config, apples=None):
     for i, obstacle in enumerate(config.get('obstacles', [])):
         parts.append(_obstacle(i, obstacle))
     for apple in apples:
-        parts.append(_apple(apple, config['apples']))
+        parts.append(_apple(apple, config['apples'], assets))
     for ti, blades in generate_grass(config, apples):
         parts.append(_grass(ti, blades, config['grass']))
+    if 'lawn' in config.get('grass', {}):
+        parts.extend(_lawn(ti, assets) for ti in range(len(config['trees'])))
     parts.append('\n  </world>\n</sdf>\n')
     return ''.join(parts)
 
@@ -350,6 +445,8 @@ def build_manifest(config, apples):
         entry = {'name': a.name, 'tree': a.tree_index, 'x': a.x, 'y': a.y}
         if dressed:
             entry.update(variant=a.variant, hidden=a.hidden)
+        if a.shape:
+            entry.update(variant=a.shape.skin, diameter=a.shape.diameter, height=a.shape.height, mass=a.shape.mass)
         entries.append(entry)
     return {
         'world_name': config['world_name'],

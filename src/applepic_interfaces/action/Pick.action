@@ -1,9 +1,12 @@
-# Pick the apple lying at this place and drop it in the basket. Ends with the arm folded, picked or not.
-geometry_msgs/PointStamped apple   # centre of the apple; frame_id must be base_footprint
-float32 diameter                   # m; 0 when unknown: 0.08
+# Pick the apple lying at this place and drop it in the crate. Ends with the arm folded, picked or not.
+geometry_msgs/PointStamped apple   # centre of the apple, within 3 cm; frame_id must be base_footprint
+float32 diameter                   # m; 0 when unknown: measured by the wrist camera, or 0.08 without it
+uint8 in_crate                     # apples already in the crate: decides where this one is let go
 ---
-bool success                       # the robot believes the apple is in the basket
+bool success                       # the robot believes the apple is in the crate
 string message
 float32 duration                   # s
+geometry_msgs/Point seen           # centre of the apple measured by the wrist camera, base_footprint; zero if not seen
+float32 seen_diameter              # m
 ---
-string phase                       # reach, lift, carry or fold
+string phase                       # look, reach, lift, carry or fold

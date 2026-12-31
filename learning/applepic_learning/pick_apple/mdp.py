@@ -1,6 +1,6 @@
 """Observations, rewards, resets and terminations of the apple task.
 
-One episode: reach the apple, grasp it, lift it, carry it over the basket, release it, fold the arm. `task(env)`
+One episode: reach the apple, grasp it, lift it, carry it over the crate, release it where there is room, fold the arm. `task(env)`
 holds the measurements and the milestones; the `success` termination updates it once per step, before the rewards.
 """
 
@@ -30,7 +30,9 @@ class Task:
         self.joints = self.robot.find_joints(list(so101.JOINTS), preserve_order=True)[0]
         self.gripper = self.robot.find_bodies('gripper')[0][0]
         self.radius = variation_tensors(env)['radius']
-        self.bumps = variation_tensors(env)['bumps']
+        variation = variation_tensors(env)
+        self.bumps, self.drop, self.others = variation['bumps'], variation['drop'], variation['others']
+        self.combination = variation['size'] * c.PILE_COUNT + variation['pile']
         n, device = env.num_envs, env.device
         self.stowed_pose = torch.tensor(c.STOWED, device=device)
         self.grip = torch.stack((so101.FIXED_JAW_X + self.radius, torch.zeros_like(self.radius),
@@ -39,13 +41,15 @@ class Task:
         if self.resets is not None:
             self.links = [self.robot.find_bodies(name)[0][0] for name in self.resets['link_names']]
             self.link_points = self.resets['link_points']          # (links, points, 3)
-            self.boxes = self.resets['boxes']                      # (boxes, 2, 3)
+            # (boxes, 3), (boxes, 3, 3), (boxes, 3): middle, rotation to the robot frame, half size (thick parts a little smaller)
+            self.boxes = self.resets['box_middle'], self.resets['box_turn'], self.resets['box_half']
             self.box_applies = self.resets['box_applies']          # (links, boxes)
+            self.no_collider = [i for i, name in enumerate(self.resets['point_names']) if name not in ('gripper', 'moving_jaw_so101_v1')]
         for name in ('grasped', 'lifted', 'in_basket', 'success', 'hit'):
             setattr(self, name, torch.zeros(n, dtype=torch.bool, device=device))
         self.grasp_count = torch.zeros(n, dtype=torch.long, device=device)
         self.stable_count = torch.zeros_like(self.grasp_count)
-        self.release_height = torch.zeros(n, device=device)        # last height with both jaws on the apple
+        self.release_point = self.drop.clone()                     # last place of the apple with both jaws on it
         self.phase = torch.zeros_like(self.grasp_count)            # reset phase of the current episode
 
     # Measurements
@@ -66,16 +70,27 @@ class Task:
             return torch.linalg.vector_norm(forces, dim=-1).reshape(self.env.num_envs, -1).amax(-1) > 0.05
         return touches('fixed_jaw_contact'), touches('moving_jaw_contact')
 
+    def release_gap(self):
+        """Between the floor of the crate and the bottom of the apple when a jaw last let it go."""
+        return self.release_point[:, 2] - self.radius - c.floor_height(self.release_point[:, 0])
+
+    def release_error(self):
+        """Horizontal distance between the place where the apple was let go and the drop point."""
+        return torch.linalg.vector_norm(self.release_point[:, :2] - self.drop[:, :2], dim=-1)
+
+    def well_placed(self):
+        """1 for an apple let go at the drop point, about 0.7 at 5 cm, 0 at 40 cm. Without it (R2), the policy let the apples go anywhere."""
+        error = self.release_error()
+        return 0.5 * (1 - error / 0.40).clamp_min(0.0) + 0.5 * torch.exp(-error / 0.05)
+
     def fold_error(self):
         return (self.joint_pos()[:, :5] - self.stowed_pose[:5]).abs()
 
     def apple_in_basket(self):
-        position = self.apple_position()
-        low, high = (position.new_tensor(corner) for corner in c.BASKET_INNER)
-        return ((position > low) & (position < high)).all(-1)
+        return c.in_crate(self.apple_position(), torch)
 
     def arm_hits_robot(self, depth=0.005):
-        """Whether a point of the arm is inside the chassis, the basket, its own base or the ground.
+        """Whether a point of the arm is inside the robot, an apple of the crate or the ground.
 
         Only the gripper and the jaw have colliders, so the other links would pass through.
         """
@@ -87,9 +102,15 @@ class Task:
         points = position[:, :, None] + quat_apply(
             quaternion[:, :, None].expand(-1, -1, count, -1).contiguous(),
             self.link_points[None].expand(len(position), -1, -1, -1).contiguous())
-        low, high = self.boxes[:, 0] + depth, self.boxes[:, 1] - depth
-        inside = ((points[:, :, :, None] > low) & (points[:, :, :, None] < high)).all(-1).any(2)
-        return (inside & self.box_applies).any(-1).any(-1) | (points[..., 2] < -depth).any(-1).any(-1)
+        middle, turn, half = self.boxes
+        # Same as turn^T (point - middle), box by box, without a huge temporary tensor.
+        local = torch.einsum('nlpi,bij->nlpbj', points, turn) - torch.einsum('bi,bij->bj', middle, turn)
+        inside = (local.abs() < half).all(-1).any(2)
+        hit = (inside & self.box_applies).any(-1).any(-1) | (points[..., 2] < -depth).any(-1).any(-1)
+        # The gripper and the jaw really collide with the other apples.
+        free = points[:, self.no_collider].flatten(1, 2)
+        gap = torch.cdist(free, self.others[..., :3]) - self.others[:, None, :, 3] / 2
+        return hit | (gap < -2 * depth).any(-1).any(-1)
 
     # Milestones
     def update(self):
@@ -100,7 +121,8 @@ class Task:
         self.grasped |= self.grasp_count >= GRASP_STEPS
         self.lifted |= self.grasped & (position[:, 2] > c.LIFTED_HEIGHT)
         free = ~(fixed | moving)
-        self.release_height = torch.where(fixed & moving, position[:, 2], self.release_height)
+        held = (fixed & moving & ~self.in_basket)[:, None]
+        self.release_point = torch.where(held, position, self.release_point)
         self.in_basket |= self.apple_in_basket() & free
         done = self.apple_in_basket() & free & (self.fold_error() < c.STOWED_TOLERANCE).all(-1)
         self.stable_count = torch.where(done, self.stable_count + 1, 0)
@@ -118,7 +140,7 @@ class Task:
         self.in_basket[ids] = phase >= c.PHASES.index('fold')
         self.grasp_count[ids] = self.stable_count[ids] = 0
         self.success[ids] = self.hit[ids] = False
-        self.release_height[ids] = 0.0
+        self.release_point[ids] = self.drop[ids]
 
 
 def task(env):
@@ -147,7 +169,7 @@ def apple_from_grip(env):
 
 
 def apple_to_drop(env):
-    return _to_arm(env, torch.tensor(c.DROP_POINT, device=env.device) - task(env).apple_position())
+    return _to_arm(env, task(env).drop - task(env).apple_position())
 
 
 def apple_radius(env):
@@ -189,7 +211,7 @@ class progress(ManagerTermBase):
         t = task(env)
         apple = t.apple_position()
         to_apple = torch.linalg.vector_norm(t.grip_position() - apple, dim=-1) / distance_scale
-        to_drop = torch.linalg.vector_norm(apple - apple.new_tensor(c.DROP_POINT), dim=-1) / distance_scale
+        to_drop = torch.linalg.vector_norm(apple - t.drop, dim=-1) / distance_scale
         to_stowed = torch.linalg.vector_norm(t.fold_error(), dim=-1) / fold_scale
         stage = t.grasped.long() + (t.grasped & t.in_basket).long()
         stage = torch.where(t.in_basket, 2, stage)
@@ -204,12 +226,12 @@ def held_near_drop(env, std=0.10):
     """Bring the held apple to the drop point, until it is in the basket."""
     t = task(env)
     fixed, moving = t.contacts()
-    error = torch.linalg.vector_norm(t.apple_position() - torch.tensor(c.DROP_POINT, device=env.device), dim=-1)
+    error = torch.linalg.vector_norm(t.apple_position() - t.drop, dim=-1)
     return torch.where(t.grasped & fixed & moving & ~t.in_basket, torch.exp(-error / std), 0.0)
 
 
 class milestones(ManagerTermBase):
-    """Pay grasp, lift and basket once per episode, 1:2:8, except those the episode started with."""
+    """Pay grasp, lift and basket once per episode, 1:2:8 (less for a badly placed apple), except those the episode started with."""
 
     def __init__(self, cfg, env):
         super().__init__(cfg, env)
@@ -221,14 +243,16 @@ class milestones(ManagerTermBase):
 
     def __call__(self, env):
         reached = task(env).flags()
-        new = (reached & ~self.paid).float() @ torch.tensor((1.0, 2.0, 8.0), device=env.device)
+        worth = torch.tensor((1.0, 2.0, 8.0), device=env.device).repeat(env.num_envs, 1)
+        worth[:, 2] *= task(env).well_placed()
+        new = ((reached & ~self.paid) * worth).sum(-1)
         reward = torch.where(self.started, new, 0.0)
         self.paid, self.started[:] = reached.clone(), True
         return reward
 
 
 class high_release(ManagerTermBase):
-    """Cost, once, of an apple that reached the basket from above `GENTLE_HEIGHT`: 1 per 10 cm, at most 3."""
+    """Cost, once, of an apple let go more than `GENTLE_GAP` above the floor of the crate: 1 per 10 cm, at most 3."""
 
     def __init__(self, cfg, env):
         super().__init__(cfg, env)
@@ -241,11 +265,11 @@ class high_release(ManagerTermBase):
         t = task(env)
         new = t.in_basket & ~self.arrived
         self.arrived = t.in_basket.clone()
-        return torch.where(new, ((t.release_height - c.GENTLE_HEIGHT) / 0.10).clamp(0.0, 3.0), 0.0)
+        return torch.where(new, ((t.release_gap() - c.GENTLE_GAP) / 0.10).clamp(0.0, 3.0), 0.0)
 
 
 def success_reward(env):
-    return task(env).success.float()
+    return task(env).success * (0.2 + 0.8 * task(env).well_placed())
 
 
 # Terminations
@@ -262,6 +286,8 @@ class success(ManagerTermBase):
         log = env.extras.setdefault('log', {})
         for name in ('grasped', 'lifted', 'in_basket'):
             log[f'Metrics/{name}'] = getattr(t, name).float().mean()
+        if t.success.any():
+            log['Metrics/release_error'] = t.release_error()[t.success].mean()
         return t.success
 
 
@@ -282,18 +308,20 @@ def arm_hit(env):
 
 # Resets
 class reset_pick(ManagerTermBase):
-    """Start folded in front of a random apple, or (training) in the middle of a recorded pick."""
+    """Start folded or looking at a random apple, or (training) in the middle of a recorded pick."""
 
     def __init__(self, cfg, env):
         super().__init__(cfg, env)
-        self.rows = {}
         resets = task(env).resets
         if resets is not None:
-            for size in range(len(c.DIAMETERS)):
-                for phase in range(1, len(c.PHASES)):
-                    self.rows[size, phase] = ((resets['size'] == size) & (resets['phase'] == phase)).nonzero()[:, 0]
+            # Rows of one apple size, one filling of the crate and one phase: together, from `start`, `count` of them.
+            key = (resets['size'].long() * c.PILE_COUNT + resets['pile'].long()) * len(c.PHASES) + resets['phase'].long()
+            keys = len(c.DIAMETERS) * c.PILE_COUNT * len(c.PHASES)
+            self.order = key.argsort()
+            self.count = torch.bincount(key, minlength=keys)
+            self.start = self.count.cumsum(0) - self.count
 
-    def __call__(self, env, env_ids, recorded_share=0.8, joint_noise=0.03, fixed_starts=False):
+    def __call__(self, env, env_ids, recorded_share=0.8, look_share=0.0, joint_noise=0.03, fixed_starts=False):
         t = task(env)
         ids = torch.arange(env.num_envs, device=env.device)[slice(None) if env_ids is None else env_ids]
         n = len(ids)
@@ -304,7 +332,12 @@ class reset_pick(ManagerTermBase):
         draws = torch.rand(env.num_envs, 8, device=env.device, generator=generator)[ids]
         low, high = draws.new_tensor(c.PICK_ZONE).T
         xy = low + draws[:, :2] * (high - low)
-        joints = t.stowed_pose + (2 * draws[:, 2:8] - 1) * joint_noise
+        joints = t.stowed_pose.expand(n, -1).clone()
+        # Or where the robot looks at the apple, above its quarter of the zone. The camera of the robot is off by 3 cm at most.
+        centres, poses = draws.new_tensor([look[0] for look in c.LOOKS]), draws.new_tensor([look[1] for look in c.LOOKS])
+        look = torch.rand(env.num_envs, device=env.device, generator=generator)[ids] < look_share
+        joints[look] = poses[torch.cdist(xy[look], centres).argmin(-1)]
+        joints += (2 * draws[:, 2:8] - 1) * joint_noise
         joints[:, 5] = joints[:, 5].clamp_min(0.0)
         target = joints.clone()
         apple = torch.cat((xy, c.rest_height(xy, t.radius[ids], t.bumps[ids], torch)[:, None] + 0.001), dim=-1)
@@ -312,15 +345,12 @@ class reset_pick(ManagerTermBase):
         if t.resets is not None and recorded_share > 0:
             phase = torch.randint(1, len(c.PHASES), (n,), device=env.device)
             phase[torch.rand(n, device=env.device) >= recorded_share] = 0
-            size = ids % len(c.DIAMETERS)
-            for (row_size, row_phase), rows in self.rows.items():
-                chosen = ((size == row_size) & (phase == row_phase)).nonzero()[:, 0]
-                if not len(chosen):
-                    continue
-                if not len(rows):
-                    phase[chosen] = 0
-                    continue
-                picked = rows[torch.randint(len(rows), (len(chosen),), device=env.device)]
+            key = t.combination[ids] * len(c.PHASES) + phase
+            phase = torch.where(self.count[key] > 0, phase, 0)
+            chosen = (phase > 0).nonzero()[:, 0]
+            if len(chosen):
+                key = key[chosen]
+                picked = self.order[self.start[key] + (torch.rand(len(chosen), device=env.device) * self.count[key]).long()]
                 joints[chosen], target[chosen] = t.resets['joints'][picked], t.resets['target'][picked]
                 apple[chosen] = t.resets['apple'][picked]
                 # Recorded over other bumps: never start inside the ground.

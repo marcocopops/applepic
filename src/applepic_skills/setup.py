@@ -13,6 +13,7 @@ setup(
         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.py')),
+        (os.path.join('share', package_name, 'config'), glob('config/*')),
         # Links to learning/policies: one copy in the repository.
         (os.path.join('share', package_name, 'policies'), glob('policies/*')),
     ],
@@ -27,6 +28,7 @@ setup(
         'console_scripts': [
             'apple_holder = applepic_skills.apple_holder:main',
             'pick_server = applepic_skills.pick_server:main',
+            'unload_server = applepic_skills.unload_server:main',
         ],
     },
 )

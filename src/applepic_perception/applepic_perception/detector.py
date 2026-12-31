@@ -11,7 +11,7 @@ class HsvParams:
     # Red wraps around hue 0 in OpenCV's 0-180 hue scale, hence two hue bands.
     # Rendered colors: ripe 0, orange (unripe) 12, tree trunks (brown) 18, which must stay outside.
     hue_bands: tuple = ((0, 14), (170, 180))
-    sat_min: int = 100
+    sat_min: int = 140           # apples: 160 and more; bare reddish soil between the blades: about 115 (realistic world, D43)
     val_min: int = 50
     min_area: float = 30.0       # px^2, rejects noise and far-away specks
     max_area: float = 60000.0    # px^2

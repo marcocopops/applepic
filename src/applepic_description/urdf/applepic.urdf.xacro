@@ -1,9 +1,10 @@
 <?xml version="1.0"?>
 <!--
-  ApplePic: mower-style differential-drive base (~0.60 x 0.45 m) with a ground-facing
-  front camera, a basket and an SO-101 arm on the front left corner (so101.xacro).
-  Frames: base_footprint (ground) -> base_link -> wheels / caster / basket, camera, arm_base_link -> ... -> gripper_link.
-  The "magic" picking point (0.46 m ahead of base_footprint) is a parameter of the gripper and mission nodes.
+  ApplePic, the robot to build (decision D34, positions of learning/scripts/robot_layout.py).
+  SO-101 arm at the front (so101.xacro), removable crate behind it, cabin at the back with the battery and the electronics,
+  and a head on it that holds the front camera and the GPS antenna. Two driven wheels, one caster at the back.
+  Frames: base_footprint (ground, below the drive axle) -> base_link (axle) -> wheels / caster / basket (the crate),
+  camera (head), gps, arm_base_link -> ... -> gripper_link -> wrist_camera.
 -->
 <robot name="applepic" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
@@ -11,44 +12,69 @@
   <xacro:arg name="arm_controllers" default=""/>
   <xacro:include filename="so101.xacro"/>
 
-  <!-- Chassis -->
-  <xacro:property name="base_length" value="0.60"/>
-  <xacro:property name="base_width" value="0.45"/>
-  <xacro:property name="base_height" value="0.15"/>
-  <xacro:property name="base_mass" value="12.0"/>
-  <!-- above the apples (8 cm tall): the chassis drives over them instead of pushing them -->
-  <xacro:property name="ground_clearance" value="0.10"/>
+  <!-- Every mass is an estimate: weigh the real parts -->
+  <xacro:property name="frame_mass" value="5.3"/>
+  <xacro:property name="battery_mass" value="3.7"/>
+  <xacro:property name="electronics_mass" value="1.0"/>
+  <xacro:property name="crate_mass" value="1.2"/>
+  <xacro:property name="wheel_mass" value="1.5"/>       <!-- with its motor -->
 
-  <!-- Drive wheels, 10 cm behind the chassis centre. base_footprint/base_link sit on the wheel
-       axis (rotation centre), so the chassis box is offset forward by chassis_x. -->
-  <xacro:property name="wheel_radius" value="0.10"/>
+  <!-- Large driven wheels near the front of the crate, for long grass; base_footprint is below their axle -->
+  <xacro:property name="wheel_radius" value="0.125"/>
   <xacro:property name="wheel_width" value="0.05"/>
-  <xacro:property name="wheel_mass" value="1.0"/>
-  <xacro:property name="wheel_separation" value="0.52"/>
-  <xacro:property name="chassis_x" value="0.10"/>
+  <xacro:property name="wheel_separation" value="0.56"/>
+  <!-- Caster at the back, a frictionless sphere -->
+  <xacro:property name="caster_radius" value="0.06"/>
+  <xacro:property name="caster_x" value="-0.39"/>
 
-  <!-- Caster (frictionless sphere) at the front -->
-  <xacro:property name="caster_radius" value="0.05"/>
-  <xacro:property name="caster_x" value="0.32"/>
+  <!-- Wooden frame: two rails, 12 cm above the ground -->
+  <xacro:property name="rail_x0" value="-0.44"/>
+  <xacro:property name="rail_x1" value="0.16"/>
+  <xacro:property name="bumper_width" value="0.63"/>
 
-  <!-- Camera on a mast at the front, tilted towards the ground -->
-  <xacro:property name="camera_x" value="0.35"/>
-  <xacro:property name="camera_z" value="0.50"/>
-  <xacro:property name="camera_pitch" value="0.85"/>
-  <xacro:property name="camera_hfov" value="1.3"/>
-  <xacro:property name="camera_width" value="640"/>
-  <xacro:property name="camera_height" value="480"/>
+  <!-- Cabin at the back, head on top of it -->
+  <xacro:property name="cabin_x" value="-0.34"/>
+  <xacro:property name="cabin_z0" value="0.15"/>
+  <xacro:property name="cabin_z1" value="0.36"/>
+  <xacro:property name="head_x" value="-0.31"/>
+  <xacro:property name="head_z1" value="0.67"/>
+
+  <!-- Head camera: 16:9 wide lens (Raspberry Pi Camera Module 3 Wide), tilted 28 degrees down, on a stiff
+       boom 15 cm ahead of the head: it sees over the crate -->
+  <xacro:property name="camera_x" value="-0.095"/>
+  <xacro:property name="camera_z" value="0.65"/>
+  <xacro:property name="camera_pitch" value="0.4887"/>
+  <xacro:property name="camera_hfov" value="1.780"/>
+  <xacro:property name="camera_width" value="1280"/>
+  <xacro:property name="camera_height" value="720"/>
   <xacro:property name="camera_rate" value="10"/>
+  <!-- Wrist camera: pose and lens of the one of the Isaac Lab asset (USB module of 640 x 480) -->
+  <xacro:property name="wrist_camera_hfov" value="1.313"/>
+  <xacro:property name="wrist_camera_mass" value="0.03"/>
 
-  <xacro:property name="basket_x" value="0.16"/>
-  <xacro:property name="basket_length" value="0.28"/>
-  <xacro:property name="basket_width" value="0.38"/>
-  <xacro:property name="basket_height" value="0.08"/>
-  <xacro:property name="basket_wall" value="0.005"/>
+  <!-- Crate (D35): a plain box with a flat floor, set 5 degrees nose down so that the apples roll towards the arm. Its front
+       right part goes on to the bumper, beside the arm. Walls 10 cm above the floor, 7 cm on the side of the arm.
+       Lengths along the floor; the origin is the front edge of its underside. -->
+  <xacro:property name="crate_x" value="0.150"/>
+  <xacro:property name="crate_z" value="0.150"/>
+  <xacro:property name="crate_tilt" value="${radians(5)}"/>
+  <xacro:property name="crate_length" value="0.3865"/>
+  <xacro:property name="crate_step" value="0.0853"/>     <!-- length of the part beside the arm -->
+  <xacro:property name="crate_width" value="0.50"/>
+  <xacro:property name="crate_step_y" value="0.028"/>    <!-- its left side -->
+  <xacro:property name="crate_floor" value="0.010"/>
+  <xacro:property name="crate_wall" value="0.100"/>
+  <xacro:property name="crate_front_wall" value="0.070"/>
+  <xacro:property name="crate_board" value="0.006"/>
+  <!-- Foam on the inside of the walls: keeps an apple away from them, and gives way under a finger -->
+  <xacro:property name="crate_foam" value="0.010"/>
+  <!-- Upright boards across the corners that the gripper cannot reach (x0, y0, x1, y1, apples on the left of the line).
+       The first one, behind the arm, is as high as the side walls: no apple may fall behind it. -->
+  <xacro:property name="crate_guides" value="${[(-0.0853, 0.022, -0.265, 0.244), (-0.055, -0.244, 0, -0.19), (0, -0.03, -0.055, 0.022)]}"/>
 
-  <!-- GPS antenna above the wheel axis (rotation centre): no horizontal lever arm. The gz fix is
-       perfect; the GPS error model is applied by the gps_noise node (metres, seeded). -->
-  <xacro:property name="gps_z" value="0.40"/>
+  <!-- GPS antenna on top of the head, away from the arm: behind the axle, the localizer corrects its lever arm.
+       The gz fix is perfect; the GPS error model is applied by the gps_noise node (metres, seeded). -->
+  <xacro:property name="gps_z" value="0.68"/>
   <xacro:property name="gps_rate" value="10"/>
   <!-- IMU gyro (yaw rate for the heading: the wheels slip when pivoting): white noise and a
        constant bias drawn at start (gz noise, seeded by the gz sim seed option). -->
@@ -56,7 +82,7 @@
   <xacro:property name="gyro_noise" value="0.005"/>
   <xacro:property name="gyro_bias_stddev" value="0.0005"/>
 
-  <xacro:property name="base_z" value="${ground_clearance + base_height / 2}"/>
+  <xacro:property name="base_z" value="${wheel_radius}"/>
 
   <xacro:macro name="box_inertia" params="m x y z">
     <inertia ixx="${m * (y*y + z*z) / 12}" ixy="0" ixz="0"
@@ -67,34 +93,47 @@
   <material name="body_orange"><color rgba="0.95 0.55 0.1 1"/></material>
   <material name="black"><color rgba="0.1 0.1 0.1 1"/></material>
   <material name="grey"><color rgba="0.5 0.5 0.5 1"/></material>
+  <material name="light_grey"><color rgba="0.88 0.88 0.86 1"/></material>
+  <material name="wood"><color rgba="0.72 0.55 0.35 1"/></material>
+  <material name="foam"><color rgba="0.25 0.27 0.3 1"/></material>
   <material name="basket_brown"><color rgba="0.45 0.3 0.15 1"/></material>
 
   <link name="base_footprint"/>
 
-  <link name="base_link">
-    <visual>
-      <origin xyz="${chassis_x} 0 0"/>
-      <geometry><box size="${base_length} ${base_width} ${base_height}"/></geometry>
-      <material name="body_orange"/>
+  <!-- A box of the base, seen and touched. Corners in base_footprint. -->
+  <xacro:macro name="part" params="name x0 x1 y0 y1 z0 z1 material">
+    <visual name="${name}_visual">
+      <origin xyz="${(x0 + x1) / 2} ${(y0 + y1) / 2} ${(z0 + z1) / 2 - base_z}"/>
+      <geometry><box size="${x1 - x0} ${y1 - y0} ${z1 - z0}"/></geometry>
+      <material name="${material}"/>
     </visual>
-    <collision>
-      <origin xyz="${chassis_x} 0 0"/>
-      <geometry><box size="${base_length} ${base_width} ${base_height}"/></geometry>
+    <collision name="${name}">
+      <origin xyz="${(x0 + x1) / 2} ${(y0 + y1) / 2} ${(z0 + z1) / 2 - base_z}"/>
+      <geometry><box size="${x1 - x0} ${y1 - y0} ${z1 - z0}"/></geometry>
     </collision>
-    <!-- Bumper strip, wider than the wheels so that a trunk touches it first -->
-    <collision name="bumper_strip">
-      <origin xyz="${chassis_x} 0 0"/>
-      <geometry><box size="${base_length} ${wheel_separation + wheel_width + 0.04} 0.04"/></geometry>
-    </collision>
-    <!-- Box around the arm base, ahead of the bumper: it stops against a trunk too -->
-    <collision name="arm_guard">
-      <origin xyz="0.447 0.231 ${0.18 - base_z}"/>
-      <geometry><box size="0.10 0.11 0.08"/></geometry>
-    </collision>
+  </xacro:macro>
+
+  <link name="base_link">
+    <!-- The bumper sensor below names these collisions in this order -->
+    <xacro:part name="bumper" x0="${rail_x1}" x1="${rail_x1 + 0.02}" y0="${-bumper_width / 2}" y1="${bumper_width / 2}"
+                z0="0.12" z1="0.15" material="black"/>
+    <xacro:part name="cabin" x0="${cabin_x - 0.10}" x1="${cabin_x + 0.10}" y0="-0.25" y1="0.25"
+                z0="${cabin_z0}" z1="${cabin_z1}" material="body_orange"/>
+    <!-- Base of the arm: it stops against a trunk too -->
+    <xacro:part name="arm_guard" x0="0.07" x1="0.17" y0="0.078" y1="0.188" z0="0.156" z1="0.225" material="wood"/>
+    <xacro:part name="head" x0="${head_x - 0.06}" x1="${head_x + 0.06}" y0="-0.06" y1="0.06"
+                z0="${cabin_z1}" z1="${head_z1}" material="light_grey"/>
+    <xacro:part name="left_rail" x0="${rail_x0}" x1="${rail_x1}" y0="0.095" y1="0.125" z0="0.12" z1="0.1495" material="wood"/>
+    <xacro:part name="right_rail" x0="${rail_x0}" x1="${rail_x1}" y0="-0.125" y1="-0.095" z0="0.12" z1="0.1495" material="wood"/>
+    <xacro:part name="arm_plate" x0="0.067" x1="${rail_x1}" y0="0.03" y1="0.19" z0="0.1495" z1="0.155" material="wood"/>
+    <xacro:part name="left_motor" x0="-0.0185" x1="0.0185" y0="0.155" y1="0.255" z0="0.1065" z1="0.1435" material="grey"/>
+    <xacro:part name="right_motor" x0="-0.0185" x1="0.0185" y0="-0.255" y1="-0.155" z0="0.1065" z1="0.1435" material="grey"/>
+    <xacro:part name="boom" x0="${head_x + 0.06}" x1="${camera_x - 0.02}" y0="-0.01" y1="0.01"
+                z0="${camera_z - 0.01}" z1="${camera_z + 0.01}" material="black"/>
     <inertial>
-      <origin xyz="${chassis_x} 0 0"/>
-      <mass value="${base_mass}"/>
-      <xacro:box_inertia m="${base_mass}" x="${base_length}" y="${base_width}" z="${base_height}"/>
+      <origin xyz="${(rail_x0 + rail_x1) / 2 + 0.01} 0.006 ${0.18 - base_z}"/>
+      <mass value="${frame_mass}"/>
+      <xacro:box_inertia m="${frame_mass}" x="0.60" y="0.50" z="0.21"/>
     </inertial>
   </link>
 
@@ -104,12 +143,34 @@
     <origin xyz="0 0 ${base_z}" rpy="0 0 0"/>
   </joint>
 
+  <!-- Inside the cabin: only their weight counts -->
+  <xacro:macro name="cargo" params="name mass x z sx sy sz">
+    <link name="${name}_link">
+      <inertial>
+        <mass value="${mass}"/>
+        <xacro:box_inertia m="${mass}" x="${sx}" y="${sy}" z="${sz}"/>
+      </inertial>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_footprint"/>
+      <child link="${name}_link"/>
+      <origin xyz="${x} 0 ${z}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:cargo name="battery" mass="${battery_mass}" x="-0.35" z="0.222" sx="0.166" sy="0.175" sz="0.125"/>
+  <xacro:cargo name="electronics" mass="${electronics_mass}" x="-0.34" z="0.28" sx="0.16" sy="0.45" sz="0.05"/>
+
   <xacro:macro name="wheel" params="side y_sign">
     <link name="${side}_wheel_link">
       <visual>
         <origin rpy="${pi/2} 0 0"/>
         <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
         <material name="black"/>
+      </visual>
+      <visual>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${0.6 * wheel_radius}" length="${wheel_width + 0.004}"/></geometry>
+        <material name="grey"/>
       </visual>
       <collision>
         <origin rpy="${pi/2} 0 0"/>
@@ -149,7 +210,7 @@
     </collision>
     <inertial>
       <mass value="0.3"/>
-      <inertia ixx="0.0003" ixy="0" ixz="0" iyy="0.0003" iyz="0" izz="0.0003"/>
+      <inertia ixx="0.0004" ixy="0" ixz="0" iyy="0.0004" iyz="0" izz="0.0004"/>
     </inertial>
   </link>
   <joint name="caster_joint" type="fixed">
@@ -164,98 +225,162 @@
     <collision><surface><contact><collide_bitmask>0x01</collide_bitmask></contact></surface></collision>
   </gazebo>
 
-  <!-- Basket just behind the mast, open box of learning/applepic_learning/mount.py: the arm drops the apples in it -->
-  <xacro:macro name="basket_part" params="x y z sx sy sz">
+  <xacro:macro name="crate_part" params="x0 x1 y0 y1 z0 z1 material:=basket_brown">
     <visual>
-      <origin xyz="${x} ${y} ${z}"/>
-      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
-      <material name="basket_brown"/>
+      <origin xyz="${(x0 + x1) / 2} ${(y0 + y1) / 2} ${(z0 + z1) / 2}"/>
+      <geometry><box size="${x1 - x0} ${y1 - y0} ${z1 - z0}"/></geometry>
+      <material name="${material}"/>
     </visual>
     <collision>
-      <origin xyz="${x} ${y} ${z}"/>
-      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
+      <origin xyz="${(x0 + x1) / 2} ${(y0 + y1) / 2} ${(z0 + z1) / 2}"/>
+      <geometry><box size="${x1 - x0} ${y1 - y0} ${z1 - z0}"/></geometry>
+    </collision>
+  </xacro:macro>
+  <!-- A board along a line on the floor, from `inside` to `inside + thick` on its left -->
+  <xacro:macro name="crate_guide" params="line inside thick top material">
+    <xacro:property name="turn" value="${atan2(line[3] - line[1], line[2] - line[0])}"/>
+    <xacro:property name="offset" value="${inside + thick / 2}"/>
+    <xacro:property name="pose" value="${(line[0] + line[2]) / 2 - offset * sin(turn)} ${(line[1] + line[3]) / 2 + offset * cos(turn)} ${(crate_floor + top) / 2}"/>
+    <xacro:property name="size" value="${sqrt((line[2] - line[0])**2 + (line[3] - line[1])**2)} ${thick} ${top - crate_floor}"/>
+    <visual>
+      <origin xyz="${pose}" rpy="0 0 ${turn}"/>
+      <geometry><box size="${size}"/></geometry>
+      <material name="${material}"/>
+    </visual>
+    <collision>
+      <origin xyz="${pose}" rpy="0 0 ${turn}"/>
+      <geometry><box size="${size}"/></geometry>
     </collision>
   </xacro:macro>
   <link name="basket_link">
-    <xacro:basket_part x="0" y="0" z="${basket_wall / 2}" sx="${basket_length}" sy="${basket_width}" sz="${basket_wall}"/>
-    <xacro:basket_part x="${(basket_length - basket_wall) / 2}" y="0" z="${basket_height / 2}"
-                       sx="${basket_wall}" sy="${basket_width}" sz="${basket_height}"/>
-    <xacro:basket_part x="${-(basket_length - basket_wall) / 2}" y="0" z="${basket_height / 2}"
-                       sx="${basket_wall}" sy="${basket_width}" sz="${basket_height}"/>
-    <xacro:basket_part x="0" y="${(basket_width - basket_wall) / 2}" z="${basket_height / 2}"
-                       sx="${basket_length}" sy="${basket_wall}" sz="${basket_height}"/>
-    <xacro:basket_part x="0" y="${-(basket_width - basket_wall) / 2}" z="${basket_height / 2}"
-                       sx="${basket_length}" sy="${basket_wall}" sz="${basket_height}"/>
+    <xacro:property name="half" value="${crate_width / 2}"/>
+    <xacro:property name="high" value="${crate_floor + crate_wall}"/>
+    <xacro:property name="low" value="${crate_floor + crate_front_wall}"/>
+    <!-- Floor -->
+    <xacro:crate_part x0="${-crate_length}" x1="${-crate_step}" y0="${-half}" y1="${half}" z0="0" z1="${crate_floor}"/>
+    <xacro:crate_part x0="${-crate_step}" x1="0" y0="${-half}" y1="${crate_step_y}" z0="0" z1="${crate_floor}"/>
+    <!-- Back, right, left -->
+    <xacro:crate_part x0="${-crate_length}" x1="${-crate_length + crate_board}" y0="${-half}" y1="${half}" z0="${crate_floor}" z1="${high}"/>
+    <xacro:crate_part x0="${-crate_length}" x1="0" y0="${-half}" y1="${-half + crate_board}" z0="${crate_floor}" z1="${high}"/>
+    <xacro:crate_part x0="${-crate_length}" x1="${-crate_step}" y0="${half - crate_board}" y1="${half}" z0="${crate_floor}" z1="${high}"/>
+    <!-- Towards the arm: front, beside the arm, behind the arm -->
+    <xacro:crate_part x0="${-crate_board}" x1="0" y0="${-half}" y1="${crate_step_y}" z0="${crate_floor}" z1="${low}"/>
+    <xacro:crate_part x0="${-crate_step}" x1="0" y0="${crate_step_y - crate_board}" y1="${crate_step_y}" z0="${crate_floor}" z1="${low}"/>
+    <xacro:crate_part x0="${-crate_step - crate_board}" x1="${-crate_step}" y0="${crate_step_y - crate_board}" y1="${half}" z0="${crate_floor}" z1="${low}"/>
+    <xacro:crate_guide line="${crate_guides[0]}" top="${high}" inside="${-crate_board / 2}" thick="${crate_board}" material="basket_brown"/>
+    <xacro:crate_guide line="${crate_guides[1]}" top="${low}" inside="${-crate_board / 2}" thick="${crate_board}" material="basket_brown"/>
+    <xacro:crate_guide line="${crate_guides[2]}" top="${low}" inside="${-crate_board / 2}" thick="${crate_board}" material="basket_brown"/>
+    <!-- Foam -->
+    <xacro:property name="skin" value="${crate_board + crate_foam}"/>
+    <xacro:crate_part x0="${-crate_length + crate_board}" x1="${-crate_length + skin}" y0="${-half + crate_board}" y1="${half - crate_board}" z0="${crate_floor}" z1="${high}" material="foam"/>
+    <xacro:crate_part x0="${-crate_length + crate_board}" x1="${-crate_board}" y0="${-half + crate_board}" y1="${-half + skin}" z0="${crate_floor}" z1="${high}" material="foam"/>
+    <xacro:crate_part x0="${-crate_length + crate_board}" x1="${crate_guides[0][2]}" y0="${half - skin}" y1="${half - crate_board}" z0="${crate_floor}" z1="${high}" material="foam"/>
+    <xacro:crate_part x0="${-skin}" x1="${-crate_board}" y0="${crate_guides[1][3]}" y1="${crate_guides[2][1]}" z0="${crate_floor}" z1="${low}" material="foam"/>
+    <xacro:crate_guide line="${crate_guides[0]}" top="${high}" inside="${crate_board / 2}" thick="${crate_foam}" material="foam"/>
+    <xacro:crate_guide line="${crate_guides[1]}" top="${low}" inside="${crate_board / 2}" thick="${crate_foam}" material="foam"/>
+    <xacro:crate_guide line="${crate_guides[2]}" top="${low}" inside="${crate_board / 2}" thick="${crate_foam}" material="foam"/>
+    <inertial>
+      <origin xyz="${-0.55 * crate_length} 0 0.03"/>
+      <mass value="${crate_mass}"/>
+      <xacro:box_inertia m="${crate_mass}" x="${crate_length}" y="${crate_width}" z="0.08"/>
+    </inertial>
   </link>
   <joint name="basket_joint" type="fixed">
-    <parent link="base_link"/>
+    <parent link="base_footprint"/>
     <child link="basket_link"/>
-    <origin xyz="${basket_x} 0 ${base_height / 2}"/>
+    <origin xyz="${crate_x} 0 ${crate_z}" rpy="0 ${crate_tilt} 0"/>
   </joint>
 
-  <!-- Camera mast -->
-  <link name="mast_link">
-    <visual>
-      <geometry><box size="0.03 0.03 ${camera_z - base_z - base_height / 2}"/></geometry>
-      <material name="grey"/>
-    </visual>
-    <collision>
-      <geometry><box size="0.03 0.03 ${camera_z - base_z - base_height / 2}"/></geometry>
-    </collision>
-  </link>
-  <joint name="mast_joint" type="fixed">
-    <parent link="base_link"/>
-    <child link="mast_link"/>
-    <origin xyz="${camera_x - 0.03} 0 ${base_height / 2 + (camera_z - base_z - base_height / 2) / 2}"/>
-  </joint>
+  <!-- camera_link: x forward (gz convention), pitched down; the ROS optical frame has z forward, x right, y down -->
+  <xacro:macro name="camera_frames" params="name parent xyz rpy *shape">
+    <link name="${name}_link">
+      <visual>
+        <origin xyz="-0.011 0 0"/>
+        <xacro:insert_block name="shape"/>
+        <material name="black"/>
+      </visual>
+      <xacro:if value="${name == 'wrist_camera'}">
+        <inertial>
+          <mass value="${wrist_camera_mass}"/>
+          <xacro:box_inertia m="${wrist_camera_mass}" x="0.02" y="0.032" z="0.032"/>
+        </inertial>
+      </xacro:if>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${name}_link"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+    <link name="${name}_optical_frame"/>
+    <joint name="${name}_optical_joint" type="fixed">
+      <parent link="${name}_link"/>
+      <child link="${name}_optical_frame"/>
+      <origin rpy="${-pi/2} 0 ${-pi/2}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:macro name="camera_sensor" params="name topic width height hfov near">
+    <gazebo reference="${name}_link">
+      <sensor name="${name}" type="camera">
+        <always_on>true</always_on>
+        <update_rate>${camera_rate}</update_rate>
+        <topic>${topic}/image_raw</topic>
+        <gz_frame_id>${name}_optical_frame</gz_frame_id>
+        <camera>
+          <camera_info_topic>${topic}/camera_info</camera_info_topic>
+          <horizontal_fov>${hfov}</horizontal_fov>
+          <image>
+            <width>${width}</width>
+            <height>${height}</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip><near>${near}</near><far>30</far></clip>
+        </camera>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
 
-  <!-- camera_link: x forward (gz convention), pitched down -->
-  <link name="camera_link">
+  <xacro:camera_frames name="camera" parent="base_footprint" xyz="${camera_x} 0 ${camera_z}" rpy="0 ${camera_pitch} 0">
+    <geometry><box size="0.02 0.03 0.03"/></geometry>
+  </xacro:camera_frames>
+  <xacro:camera_sensor name="camera" topic="camera" width="${camera_width}" height="${camera_height}" hfov="${camera_hfov}" near="0.05"/>
+
+  <!-- SO-101 arm: pan axis at (0.12, 0.11), mounting face 15.5 cm high, turned to the right so that its 220 degrees
+       cover the ground ahead and the crate -->
+  <xacro:so101 parent="base_footprint" xyz="0.12 0.14884 0.1574" rpy="0 0 ${-pi/2}"/>
+
+  <xacro:camera_frames name="wrist_camera" parent="gripper_link" xyz="-0.0019 0.0523 -0.0585" rpy="${pi} 0.9634 ${-pi/2}">
+    <geometry><box size="0.02 0.032 0.032"/></geometry>
+  </xacro:camera_frames>
+  <!-- Its bracket, only drawn -->
+  <link name="wrist_camera_bracket">
     <visual>
-      <geometry><box size="0.04 0.08 0.04"/></geometry>
+      <geometry><box size="0.022 0.046 0.004"/></geometry>
       <material name="black"/>
     </visual>
-    <collision>
-      <geometry><box size="0.04 0.08 0.04"/></geometry>
-    </collision>
   </link>
-  <joint name="camera_joint" type="fixed">
-    <parent link="base_footprint"/>
-    <child link="camera_link"/>
-    <origin xyz="${camera_x} 0 ${camera_z}" rpy="0 ${camera_pitch} 0"/>
+  <joint name="wrist_camera_bracket_joint" type="fixed">
+    <parent link="gripper_link"/>
+    <child link="wrist_camera_bracket"/>
+    <origin xyz="-0.0019 0.034 -0.047" rpy="-0.565 0 0"/>
   </joint>
+  <xacro:camera_sensor name="wrist_camera" topic="wrist_camera" width="640" height="480" hfov="${wrist_camera_hfov}" near="0.02"/>
 
-  <!-- ROS optical frame: z forward, x right, y down -->
-  <link name="camera_optical_frame"/>
-  <joint name="camera_optical_joint" type="fixed">
-    <parent link="camera_link"/>
-    <child link="camera_optical_frame"/>
-    <origin rpy="${-pi/2} 0 ${-pi/2}"/>
-  </joint>
-
-  <!-- SO-101 arm on the front left corner (D28). A thin plate carries it 15 cm above the ground: apples pass below. -->
-  <link name="arm_plate_link">
-    <visual>
-      <geometry><box size="0.09 0.086 0.01"/></geometry>
-      <material name="grey"/>
-    </visual>
-  </link>
-  <joint name="arm_plate_joint" type="fixed">
-    <parent link="base_footprint"/>
-    <child link="arm_plate_link"/>
-    <origin xyz="0.445 0.243 0.145"/>
-  </joint>
-  <xacro:so101 parent="base_footprint" xyz="0.43124 0.23079 0.1524"/>
+  <!-- Antenna on its metal plate -->
   <link name="gps_link">
     <visual>
-      <geometry><cylinder radius="0.04" length="0.02"/></geometry>
+      <geometry><cylinder radius="0.05" length="0.004"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.008"/>
+      <geometry><cylinder radius="0.03" length="0.015"/></geometry>
       <material name="black"/>
     </visual>
   </link>
   <joint name="gps_joint" type="fixed">
     <parent link="base_footprint"/>
     <child link="gps_link"/>
-    <origin xyz="0 0 ${gps_z}"/>
+    <origin xyz="${head_x} 0 ${gps_z}"/>
   </joint>
 
   <gazebo reference="gps_link">
@@ -294,25 +419,6 @@
     </sensor>
   </gazebo>
 
-  <gazebo reference="camera_link">
-    <sensor name="camera" type="camera">
-      <always_on>true</always_on>
-      <update_rate>${camera_rate}</update_rate>
-      <topic>camera/image_raw</topic>
-      <gz_frame_id>camera_optical_frame</gz_frame_id>
-      <camera>
-        <camera_info_topic>camera/camera_info</camera_info_topic>
-        <horizontal_fov>${camera_hfov}</horizontal_fov>
-        <image>
-          <width>${camera_width}</width>
-          <height>${camera_height}</height>
-          <format>R8G8B8</format>
-        </image>
-        <clip><near>0.05</near><far>30</far></clip>
-      </camera>
-    </sensor>
-  </gazebo>
-
   <!-- Fingers of the arm: which apple each one touches (applepic_skills/apple_holder.py). They collide with the rest of
        the robot, and the moving finger with an apple attached to the gripper. -->
   <xacro:macro name="finger_collisions" params="name count">
@@ -338,15 +444,15 @@
   <xacro:finger_contact name="moving_jaw_so101_v1" colliders="9" finger="moving"/>
   <gazebo><self_collide>true</self_collide></gazebo>
 
-  <!-- Bumper: contact sensor on the chassis, its bumper strip and the arm base, all lumped into base_footprint.
+  <!-- Bumper: contact sensor on the bumper, the cabin and the arm base, all lumped into base_footprint.
        Not on the wheels: they always touch the ground, which would flood the topic at the physics rate. -->
   <gazebo reference="base_link">
     <sensor name="chassis_bumper" type="contact">
       <always_on>1</always_on>
       <update_rate>20</update_rate>
       <contact>
-        <collision>base_footprint_fixed_joint_lump__base_link_collision</collision>
-        <collision>base_footprint_fixed_joint_lump__bumper_strip_collision_1</collision>
+        <collision>base_footprint_fixed_joint_lump__bumper_collision</collision>
+        <collision>base_footprint_fixed_joint_lump__cabin_collision_1</collision>
         <collision>base_footprint_fixed_joint_lump__arm_guard_collision_2</collision>
         <topic>/bumper</topic>
       </contact>

@@ -31,6 +31,7 @@ class SearchParams:
     fill_in_radial: float = 0.2     # m, candidate fill-in views also this much inside/outside the
                                     # circle (sees the trunk foot / the outer ring edge)
     relook_ahead: float = 1.0       # m, an apple to look at again is placed this far ahead (mid view)
+    coverage_looks: int = 1         # directions each place must be seen from: 2 finds more half-green apples, and takes longer (D46)
     coverage_r_min: float = 0.4     # m, covered annulus around the trunk (apple ring + margin)
     coverage_r_max: float = 1.7     # m
 
@@ -69,7 +70,7 @@ class SearchViews:
         if tree not in self.grids:
             self.grids[tree] = CoverageGrid(
                 self.trees[tree], self.p.coverage_r_min, self.p.coverage_r_max,
-                footprint=self.footprint)
+                footprint=self.footprint, looks=self.p.coverage_looks)
         return self.grids[tree]
 
     def search_point(self, tree, index):

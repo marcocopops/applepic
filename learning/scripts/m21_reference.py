@@ -4,7 +4,7 @@
 
 Exact sensors (M17 task), one environment per apple size. Writes one pick to `src/applepic_skills/test/isaac_pick.npz`:
 at each policy step the observation, the action, and the joints, apple and milestones the observation came from.
-Also writes `policies/pick_apple_robust.json`: every number of the task that the robot needs next to the policy.
+Also writes `policies/pick_crate.json`: every number of the task that the robot needs next to the policy.
 """
 
 import argparse
@@ -20,7 +20,7 @@ ROOT = Path(__file__).parents[1]
 
 
 def task_numbers(cfg, gripper_com):
-    from applepic_learning import reach, so101
+    from applepic_learning import prototype, reach, so101
     from applepic_learning.pick_apple import constants as c, mdp
 
     numbers = {
@@ -28,7 +28,8 @@ def task_numbers(cfg, gripper_com):
         'action_scale': [c.ACTION_SCALE[name] for name in so101.JOINTS], 'stowed': c.STOWED,
         'stowed_tolerance': c.STOWED_TOLERANCE, 'arm_origin': c.ARM_ORIGIN, 'arm_quaternion': cfg.scene.robot.init_state.rot,
         'gripper_com': gripper_com, 'fixed_jaw_x': so101.FIXED_JAW_X, 'grip_depth': reach.GRIP_DEPTH,
-        'drop_point': c.DROP_POINT, 'basket_inner': c.BASKET_INNER, 'lifted_height': c.LIFTED_HEIGHT,
+        'drop_order': prototype.DROP_ORDER, 'drop_gap': c.DROP_GAP, 'crate_origin': c.CRATE_ORIGIN.tolist(),
+        'crate_tilt_deg': c.TRAY[0], 'crate_inner': c.CRATE_INNER, 'crate_notch': c.NOTCH, 'lifted_height': c.LIFTED_HEIGHT,
         'grasp_rise': 0.006, 'grasp_steps': mdp.GRASP_STEPS, 'stable_steps': mdp.STABLE_STEPS,
         'pick_zone': c.PICK_ZONE, 'diameters': (c.DIAMETERS[0], c.DIAMETERS[-1])}
     # Rounded: float32 noise would hide real changes in the diffs.
@@ -37,7 +38,7 @@ def task_numbers(cfg, gripper_com):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--policy', type=Path, default=ROOT / 'policies' / 'pick_apple_robust.onnx')
+    parser.add_argument('--policy', type=Path, default=ROOT / 'policies' / 'pick_crate.onnx')
     parser.add_argument('--num_envs', type=int, default=7)
     parser.add_argument('--saved_env', type=int, default=4, help='4 has an 8 cm apple, like the Gazebo orchard')
     parser.add_argument('--output', type=Path, default=ROOT.parent / 'src/applepic_skills/test/isaac_pick.npz')
@@ -53,7 +54,7 @@ def main():
 
     cfg = PickAppleEnvCfg()
     cfg.scene.num_envs, cfg.sim.device, cfg.seed = args.num_envs, args.device or 'cpu', 11
-    cfg.events.pick.params.update(recorded_share=0.0, fixed_starts=True)
+    cfg.events.pick.params.update(recorded_share=0.0, look_share=0.0, fixed_starts=True)
     world.seed = 1
     session = onnxruntime.InferenceSession(str(args.policy), providers=['CPUExecutionProvider'])
     rows = []

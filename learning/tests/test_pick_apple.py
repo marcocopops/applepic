@@ -1,4 +1,4 @@
-"""Pure parts of the apple task. The environment itself is exercised by scripts/m17_resets.py."""
+"""Pure parts of the apple task. The environment itself is exercised by scripts/r2_resets.py."""
 
 import subprocess
 import sys
@@ -6,7 +6,7 @@ import sys
 import numpy as np
 import torch
 
-from applepic_learning import chassis, so101
+from applepic_learning import layout, prototype, so101
 from applepic_learning.pick_apple import constants as c
 
 
@@ -29,32 +29,54 @@ def test_rest_height_is_the_same_with_torch():
     np.testing.assert_allclose(with_torch.numpy(), c.rest_height(xy, radius, bumps))
 
 
-def test_largest_apple_fits_in_the_basket_and_the_drop_point_is_above_it():
-    low, high = np.array(c.BASKET_INNER)
-    radius = max(c.DIAMETERS) / 2
-    assert ((high - low)[:2] > 2 * radius).all()
-    assert low[2] + radius < high[2]                       # a resting apple counts as inside
-    drop = np.array(c.DROP_POINT)
-    assert (drop[:2] > low[:2] + radius).all() and (drop[:2] < high[:2] - radius).all()
-    assert drop[2] - radius > high[2]
+def test_drop_points_are_free_and_inside_the_crate():
+    for seed in (0, 1):
+        for size, diameter in enumerate(c.DIAMETERS):
+            for pile in range(c.PILE_COUNT):
+                others, drop = c.filling(seed, size, pile)
+                inside = others[others[:, 2] > 0]
+                assert len(inside) == pile % 10
+                assert c.in_crate(inside[:, :3] * (1, 1, 0) + (0, 0, 0.22)).all()      # a few lie on top of the others
+                resting = drop - (0, 0, prototype.DROP_GAP)
+                assert c.in_crate(resting) and drop[2] - diameter / 2 - c.floor_height(drop[0]) < c.GENTLE_GAP
+                if len(inside):       # at worst it touches one of them when the crate is full
+                    gap = np.linalg.norm(inside[:, :3] - drop, axis=1) - (inside[:, 3] + diameter) / 2
+                    assert gap.min() > (0.02 if len(inside) < 7 else -0.02), (seed, size, pile)
 
 
-def test_stowed_pose_keeps_away_from_the_joint_stops_and_the_robot():
+def test_in_crate_is_the_same_with_torch_and_knows_the_notch():
+    points = np.random.default_rng(0).uniform((-0.3, -0.3, 0.1), (0.2, 0.3, 0.35), (2000, 3))
+    np.testing.assert_array_equal(c.in_crate(points), c.in_crate(torch.tensor(points), torch).numpy())
+    assert not c.in_crate(np.array([0.12, 0.11, 0.21]))          # the arm
+    assert not c.in_crate(np.array([0.30, 0.0, 0.05])) and c.in_crate(np.array([-0.10, 0.0, 0.22]))
+
+
+def _study():
     import warp as wp
 
     from applepic_learning import reach
     wp.config.quiet = True
     wp.set_device('cpu')
+    return reach.ReachStudy(so101.load_arm(), step_deg=10)
+
+
+def test_arm_origin_puts_the_pan_axis_in_its_place():
     arm = so101.load_arm()
-    stowed = np.array(c.STOWED)
+    pan = np.array(c.ARM_ORIGIN) + arm.joint_position[0]
+    np.testing.assert_allclose(pan[:2], prototype.CHOSEN.arm[:2], atol=1e-5)
+    assert np.isclose(c.ARM_ORIGIN[2] + so101.BASE_BOTTOM_Z, prototype.CHOSEN.arm[2])
+
+
+def test_stowed_pose_keeps_away_from_the_joint_stops_the_robot_and_the_apples():
+    study = _study()
+    arm, stowed = study.arm, np.array(c.STOWED)
     assert (stowed[:5] > arm.lower[:5] + np.radians(3)).all() and (stowed[:5] < arm.upper[:5] - np.radians(3)).all()
-    study = reach.ReachStudy(arm, step_deg=10)
+    cell = layout.Cell(study, prototype.CHOSEN)
+    for crate in (*prototype.PILES, *prototype.TRAINING_PILES):
+        assert not cell.collides(stowed[None], 0.09, crate, holding=False, margin=0.01).any()
     noise = np.random.default_rng(0).uniform(-c.STOWED_TOLERANCE, c.STOWED_TOLERANCE, (200, 6))
     noise[:, 5] = 0
-    position, rotation = arm.forward(stowed + noise)
-    for index, link in enumerate(so101.LINKS[2:], start=2):
-        points = position[:, None, index] + study.points[link] @ rotation[:, index].swapaxes(-1, -2)
-        assert not chassis.inside_boxes(points @ reach.FORWARD.T + np.array(c.ARM_ORIGIN)).any(), link
+    assert cell.collides(stowed + noise, 0.09, prototype.PILES[0], holding=False).mean() < 0.01
 
 
 def test_configuration_loads_before_the_simulator():

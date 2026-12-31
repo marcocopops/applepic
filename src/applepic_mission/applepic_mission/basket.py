@@ -1,5 +1,19 @@
 """Pure-Python model of the basket sensor: which apples lie in the basket (no rclpy, no Gazebo)."""
 
+HEAP = (-2.6, -2.6)         # m, first apple of the heap from the depot, in a corner of the ground where no path goes
+HEAP_STEP, HEAP_ROW = 0.15, 10
+
+
+def heap_place(depot, index):
+    """(x, y) of the unloaded apple number `index`, in rows. For a world that cannot remove an apple."""
+    return (depot[0] + HEAP[0] + HEAP_STEP * (index % HEAP_ROW), depot[1] + HEAP[1] + HEAP_STEP * (index // HEAP_ROW))
+
+
+def on_heap(depot, x, y, margin=0.3):
+    """True for an apple lying on the heap (`margin`: it may have rolled a little)."""
+    dx, dy = x - depot[0] - HEAP[0], y - depot[1] - HEAP[1]
+    return -margin <= dx <= HEAP_STEP * HEAP_ROW + margin and -margin <= dy <= 5 * HEAP_STEP + margin
+
 
 def to_frame(frame, point):
     """`point` (x, y, z) in the frame of the pose `frame` (position, orientation), as in gz messages."""

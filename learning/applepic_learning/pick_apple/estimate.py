@@ -80,6 +80,44 @@ class AppleEstimate:
         return torch.where(self.held[:, None], gripper_position + quat_apply(gripper_quaternion, self.mean), self.mean)
 
 
+class SingleLook(AppleEstimate):
+    """The apple is measured once, before the arm goes down (R3): nothing corrects the estimate if a finger pushes it.
+
+    Same rule as `PickSkill._follow_apple` on the robot: between the fingers, the apple is centred across them, and at most `ALONG`
+    away from the middle of the pads.
+    """
+
+    ALONG = 0.015                        # m
+
+    def __init__(self, num_envs, step, device, error, grip):
+        super().__init__(num_envs, step, device, error)
+        self.grip = grip                 # centre of an apple well placed between the fingers, gripper frame
+
+    def update(self, position, held, gripper_position, gripper_quaternion, due=None):
+        due = torch.ones_like(self.held) if due is None else due
+        first = due & (self.count == 0)
+        seen = position + self.bias + self.error.noise * torch.randn_like(position)
+        self.mean = torch.where(first[:, None], seen, self.mean)
+        self.held = self.held & ~first
+        self.count = torch.where(first, 1.0, self.count)
+        held = torch.where(due, held, self.held)
+        grip = self.grip.clone()
+        grip[:, 0] += self.radius_error
+        offset = quat_apply_inverse(gripper_quaternion, self.mean - gripper_position) - grip
+        offset[:, 0] = 0.0
+        gripped = grip + offset.clamp(-self.ALONG, self.ALONG)
+        let_go = gripper_position + quat_apply(gripper_quaternion, self.mean)
+        self.mean = torch.where((held & ~self.held)[:, None], gripped,
+                                torch.where((self.held & ~held)[:, None], let_go, self.mean))
+        self.held = held.clone()
+        self.measured = self.average(gripper_position, gripper_quaternion)
+
+    def put(self, where, place):
+        """The robot knows where these apples are: in its crate."""
+        self.mean = torch.where((where & ~self.held)[:, None], place, self.mean)
+        self.measured = torch.where((where & ~self.held)[:, None], place, self.measured)
+
+
 def believed_gripper(position, quaternion, joint_origins, joint_axes, encoder_bias):
     """Gripper pose computed from joint angles that are off by `encoder_bias` (n, joints), to first order.
 

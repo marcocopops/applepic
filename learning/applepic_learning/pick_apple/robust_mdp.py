@@ -7,9 +7,8 @@ from isaaclab.utils.math import quat_apply, quat_apply_inverse, quat_mul
 
 from isaaclab_tutorial.tasks.place_vial.mdp.events import randomize_joint_viscous_friction  # noqa: F401
 
-from ..chassis import BOXES
 from . import constants as c
-from .estimate import AppleEstimate, CameraError, believed_gripper
+from .estimate import CameraError, SingleLook, believed_gripper
 from .mdp import *  # noqa: F401, F403
 from .mdp import joint_target, task
 
@@ -17,13 +16,13 @@ ARM_LINKS = ('shoulder', 'upper_arm', 'lower_arm', 'wrist', 'gripper')   # each 
 
 
 class Senses:
-    """Encoders and camera of each environment: one camera frame per step, and one at each start."""
+    """Encoders and camera of each environment: one look at the apple at the start of the episode."""
 
     def __init__(self, env):
         self.env, self.t = env, task(env)
         n, device = env.num_envs, env.device
         self.encoder_bias = torch.zeros(n, 6, device=device)
-        self.apple = AppleEstimate(n, env.step_dt, device, getattr(env.cfg, 'camera_error', CameraError()))
+        self.apple = SingleLook(n, env.step_dt, device, getattr(env.cfg, 'camera_error', CameraError()), self.t.grip)
         self.links = [self.t.robot.find_bodies(name)[0][0] for name in ARM_LINKS]
         self.last_step = torch.full((n,), -1, device=device)
         self.fresh = torch.ones(n, dtype=torch.bool, device=device)   # episodes without a camera frame yet
@@ -37,7 +36,12 @@ class Senses:
         self.last_step[:] = self.env.common_step_counter
         self.fresh[:] = False
         position, quaternion = self.gripper()
-        self.apple.update(self.t.apple_position(), self.t.grasped & ~self.t.in_basket, position, quaternion, due)
+        t = self.t
+        fixed, moving = t.contacts()
+        self.apple.update(t.apple_position(), ((fixed & moving) | t.grasped) & ~t.in_basket, position, quaternion, due)
+        rest = t.release_point.clone()
+        rest[:, 2] = c.floor_height(rest[:, 0]) + self.radius()
+        self.apple.put(t.in_basket, rest)
 
     def gripper(self):
         """Gripper pose the robot computes from its encoders, robot frame."""
@@ -93,7 +97,7 @@ def believed_gripper_state(env):
 
 
 def measured_apple(env):
-    """The last camera measurement, in the arm frame."""
+    """Where the robot believes the apple is, in the arm frame."""
     s = senses(env)
     s.refresh()
     return _to_arm(env, s.apple.measured - s.apple.measured.new_tensor(c.ARM_ORIGIN))
@@ -112,7 +116,7 @@ def averaged_apple_to_drop(env):
     s = senses(env)
     s.refresh()
     average = s.apple.average(*s.gripper())
-    return _to_arm(env, average.new_tensor(c.DROP_POINT) - average)
+    return _to_arm(env, task(env).drop - average)
 
 
 def believed_radius(env):
@@ -131,11 +135,11 @@ def box_distance(points, boxes):
 
 
 class near_camera(ManagerTermBase):
-    """From 0 when the arm and the held apple are `margin` away from the camera and its mast, to 1 at contact."""
+    """From 0 when the arm and the held apple are `margin` away from the head and the boom of its camera, to 1 at contact."""
 
     def __init__(self, cfg, env):
         super().__init__(cfg, env)
-        self.boxes = torch.tensor([BOXES['mast'], BOXES['camera']], device=env.device)
+        self.boxes = torch.tensor([c.HEAD, c.BOOM], device=env.device)
 
     def __call__(self, env, margin=0.04):
         t = task(env)

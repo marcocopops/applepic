@@ -1,0 +1,68 @@
+# Orchard with the realism Gazebo can give (night of 2026-12-30, T1): same layout as orchard.yaml, apples that are all different
+# and stop rolling, grass over the whole ring. Positions in world frame, metres.
+# "assumed": nobody measured this value on the real ground or on real apples.
+# Trees are visited in list order; the loop closes back on the first tree.
+world_name: orchard
+seed: 42
+
+ground:
+  center: [8.0, 6.0]
+  size: [40.0, 30.0]
+
+depot:
+  position: [0.0, 0.0]
+  size: [1.5, 1.5]
+
+# Map origin for the (later) simulated GPS: somewhere in Normandy.
+spherical_coordinates:
+  latitude_deg: 49.18
+  longitude_deg: -0.37
+  elevation: 50.0
+
+tree:
+  trunk_radius: 0.10
+  trunk_height: 1.6
+  canopy_radius: 1.1
+
+apples:
+  per_tree: [4, 7]          # inclusive range, drawn per tree
+  ring: [0.45, 1.6]         # min/max distance from the trunk axis
+  min_spacing: 0.15         # min distance between two apples
+  radius: 0.045             # largest apple, for the distances to the obstacles
+  mass: 0.25
+  shape:
+    diameter: [0.06, 0.09]  # sizes of the training
+    height_ratio: [0.82, 0.96]    # height along the core / diameter, assumed
+    lopsided: 0.03          # each side is up to 3 % larger or smaller, assumed
+    density: 800            # kg/m3, assumed (an apple floats, about a fifth above the water)
+  rolling_resistance:       # m, assumed: middle of ROLLING_FRICTION_RANGE and TORSIONAL_FRICTION_RANGE of the training
+    rolling: 0.004
+    torsional: 0.003
+  skins:                    # RGB of the coloured part, of what is under it, and how much is coloured; weight = relative frequency
+    red: {weight: 4, color: [0.72, 0.08, 0.09], under: [0.72, 0.45, 0.12], cover: 0.95, streaks: 0.3, blemishes: 1.0}
+    striped: {weight: 3, color: [0.72, 0.10, 0.06], under: [0.80, 0.60, 0.18], cover: 0.75, streaks: 0.6, blemishes: 1.0}
+    blush: {weight: 2, color: [0.75, 0.14, 0.08], under: [0.66, 0.66, 0.20], cover: 0.50, streaks: 0.4, blemishes: 1.5}
+    dark: {weight: 2, color: [0.42, 0.05, 0.08], under: [0.50, 0.14, 0.08], cover: 1.0, streaks: 0.2, blemishes: 1.0}
+# No green or yellow apple: the red detector (HSV) cannot see them, see M24.
+
+grass:                      # seen by the cameras, the robot drives through it
+  hidden_ratio: 0.4         # fraction of the apples with a tall tuft planted beside them (orchard_hard.yaml)
+  hidden_offset: 0.07       # m, tuft center to apple center
+  blades_per_tuft: 14
+  tuft_radius: 0.06
+  height: [0.10, 0.22]      # of these tufts
+  blade_width: 0.005
+  lawn:                     # assumed: mown some weeks ago, with patches the mower missed
+    density: 3000           # blades per m2 (a real lawn has several times more, but thinner)
+    ring: [0.3, 1.9]        # m from the trunk axis: the trunk foot stays visible, the localization needs it
+    height: [0.02, 0.05]
+    tall: [0.06, 0.13]
+    tall_share: 0.25
+
+trees:
+  - [4.0, 4.0]
+  - [10.0, 4.0]
+  - [16.0, 4.0]
+  - [16.0, 10.0]
+  - [10.0, 10.0]
+  - [4.0, 10.0]

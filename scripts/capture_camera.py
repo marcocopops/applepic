@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Save one frame of the robot camera (/camera/image_raw) as PNG.
+"""Save one frame of a robot camera (/camera/image_raw by default) as PNG.
 
-Usage (with the sim running): python3 scripts/capture_camera.py [artifacts/robot_camera.png]
+Usage (with the sim running): python3 scripts/capture_camera.py [artifacts/robot_camera.png [/wrist_camera/image_raw]]
 """
 import sys
 
@@ -13,10 +13,11 @@ from sensor_msgs.msg import Image
 
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else 'artifacts/robot_camera.png'
+    topic = sys.argv[2] if len(sys.argv) > 2 else '/camera/image_raw'
     rclpy.init()
     node = rclpy.create_node('capture_camera')
     frames = []
-    node.create_subscription(Image, '/camera/image_raw', frames.append, 1)
+    node.create_subscription(Image, topic, frames.append, 1)
     deadline = node.get_clock().now().nanoseconds + 20e9
     while not frames and node.get_clock().now().nanoseconds < deadline:
         rclpy.spin_once(node, timeout_sec=0.5)

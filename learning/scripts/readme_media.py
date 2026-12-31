@@ -1,4 +1,4 @@
-"""Data and images of the learning section of the README, made from the checkpoints of the M17 and M18 runs.
+"""Data and images of the learning section of the README, made from the checkpoints of the R2 and R3 runs.
 
     env -u PYTHONPATH .venv/bin/python scripts/readme_media.py curve --visualizer none            # exact sensors
     env -u PYTHONPATH .venv/bin/python scripts/readme_media.py curve --robust --visualizer none   # with errors
@@ -19,8 +19,8 @@ import torch
 from isaaclab.app import add_launcher_args, launch_simulation
 
 ROOT = Path(__file__).parents[1]
-RUNS = ('pick_apple_state/*_m17a', 'pick_apple_state/*_m17b', 'pick_apple_robust/*_m18a')
-FILM = (0, 100, 150, 1697)   # iterations shown side by side
+RUNS = ('pick_apple_state/*_r2a', 'pick_apple_robust/*_r2b', 'pick_apple_robust/*_r3a')
+FILM = (0, 150, 200, 1897)   # iterations shown side by side
 
 
 def checkpoints():
@@ -65,7 +65,7 @@ def make_env(args, num_envs):
 
     cfg = RobustPickAppleEnvCfg() if args.robust else PickAppleEnvCfg()
     cfg.scene.num_envs, cfg.sim.device, cfg.seed = num_envs, args.device or 'cuda:0', 11
-    cfg.events.pick.params.update(recorded_share=0.0, fixed_starts=True)
+    cfg.events.pick.params.update(recorded_share=0.0, look_share=float(args.look), fixed_starts=True)
     world.seed = 1                       # grounds never seen in training
     return cfg, lambda: ManagerBasedRLEnv(cfg)
 
@@ -93,7 +93,7 @@ def curve(args):
                 break
         rates = won.float().reshape(-1, each).mean(1).tolist()
         env.close()
-    path = ROOT / 'reports' / 'learning_curve.json'
+    path = args.curve
     data = json.loads(path.read_text()) if path.exists() else {}
     data['with_errors' if args.robust else 'exact'] = {
         'picks_per_point': each,
@@ -186,17 +186,19 @@ def crowd(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('mode', choices=('curve', 'film', 'crowd'))
+    parser.add_argument('--look', action='store_true', help='start from the pose where the robot looks at the apple, not folded')
     parser.add_argument('--robust', action='store_true', help='with the sensor and motor errors of M18')
     parser.add_argument('--picks', type=int, default=192, help='curve: picks per checkpoint')
+    parser.add_argument('--curve', type=Path, default=ROOT / 'reports' / 'learning_curve.json', help='curve: file to update')
     parser.add_argument('--every', type=int, default=1, help='curve: use one checkpoint out of N')
     parser.add_argument('--out', type=Path, default=ROOT.parent / 'artifacts' / 'media_raw' / 'learning')
     parser.add_argument('--seconds', type=float, default=9.0, help='film, crowd: simulated time')
     parser.add_argument('--step', type=int, default=3, help='film: one image every N policy steps (30 Hz)')
     parser.add_argument('--world', type=int, default=4, help='film: apple size, 0 (6 cm) to 6 (9 cm)')
-    parser.add_argument('--apple', type=float, nargs=2, default=(0.68, 0.20), help='film: place of the apple, robot frame')
+    parser.add_argument('--apple', type=float, nargs=2, default=(0.32, 0.05), help='film: place of the apple, robot frame')
     parser.add_argument('--robots', type=int, default=1024, help='crowd: number of robots')
-    parser.add_argument('--eye', type=float, nargs=3, default=(1.30, 0.95, 0.70))
-    parser.add_argument('--target', type=float, nargs=3, default=(0.46, 0.13, 0.22))
+    parser.add_argument('--eye', type=float, nargs=3, default=(0.86, 0.56, 0.50))
+    parser.add_argument('--target', type=float, nargs=3, default=(0.12, 0.00, 0.17))
     add_launcher_args(parser)
     args = parser.parse_args()
     {'curve': curve, 'film': film, 'crowd': crowd}[args.mode](args)

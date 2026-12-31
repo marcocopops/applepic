@@ -16,20 +16,30 @@ def test_escape_goes_back_then_forward_then_pivots_until_free():
     b.on_bump(0.0)
     assert b.touching(0.1) and not b.touching(1.0)
     b.start((0.0, 0.0, 0.0), 0.3, 0.0)
-    assert b.step(0.0) == (-0.2, 0.0)
+    assert b.step((0.0, 0.0, 0.0), 0.0) == (-0.2, 0.0)
     b.on_bump(1.0)
-    assert b.step(1.0) == (0.2, 0.0)
+    assert b.step((-0.2, 0.0, 0.0), 1.0) == (0.2, 0.0)
     b.on_bump(2.0)
-    assert b.step(2.0) == (0.0, 0.6)
-    assert b.active and b.step(3.0) is None and not b.active
+    assert b.step((0.0, 0.0, 0.0), 2.0) == (0.0, 0.6)
+    assert b.active and b.step((0.0, 0.0, 0.6), 3.0) is None and not b.active
+
+
+@pytest.mark.parametrize('end', [(-0.05, 0.0, 0.0), (-0.18, 0.05, 0.5)])       # hardly moved; swung around the trunk
+def test_escape_that_did_not_go_straight_tries_the_other_way(end):
+    """The bumper is quiet, but a trunk behind a wheel holds the robot (D46)."""
+    b = make_escape(escape_time=1.0)
+    b.start((0.0, 0.0, 0.0), 0.3, 0.0)
+    assert b.step(end, 1.0) == (0.2, 0.0)
+    c, s = math.cos(end[2]), math.sin(end[2])
+    assert b.step((end[0] + 0.2 * c, end[1] + 0.2 * s, end[2]), 2.0) is None
 
 
 def test_edge_hit_is_remembered_once_and_blocks_the_ground_around_it():
     b = make_escape()
     assert b.start((0.0, 0.0, math.pi / 2), 0.3, 0.0)
-    assert b.hit == pytest.approx((0.0, 0.4)) and len(b.obstacles) == 3
-    assert b.where() == ' at (0.00, 0.40)'
-    assert b.blocked((0.0, 1.0, 0.0)) and not b.blocked((0.0, 1.2))
+    assert b.hit == pytest.approx((0.0, 0.18)) and len(b.obstacles) == 3
+    assert b.where() == ' at (0.00, 0.18)'
+    assert b.blocked((0.0, 0.8, 0.0)) and not b.blocked((0.0, 1.0))
     assert not b.start((0.0, 0.0, math.pi / 2), 0.3, 5.0) and len(b.obstacles) == 3
 
 

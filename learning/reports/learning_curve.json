@@ -10,219 +10,243 @@
    },
    {
     "iteration": 50,
-    "minutes": 2.46,
+    "minutes": 2.85,
     "phase": 0,
     "success": 0.0
    },
    {
     "iteration": 100,
-    "minutes": 4.82,
+    "minutes": 5.38,
     "phase": 0,
     "success": 0.0
    },
    {
     "iteration": 150,
-    "minutes": 7.21,
+    "minutes": 7.87,
     "phase": 0,
-    "success": 0.5703
+    "success": 0.0
    },
    {
     "iteration": 200,
-    "minutes": 9.55,
+    "minutes": 10.22,
     "phase": 0,
-    "success": 0.9922
+    "success": 0.8672
    },
    {
     "iteration": 250,
-    "minutes": 11.84,
+    "minutes": 12.55,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9297
    },
    {
     "iteration": 300,
-    "minutes": 14.2,
+    "minutes": 14.85,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9688
    },
    {
     "iteration": 350,
-    "minutes": 16.53,
+    "minutes": 17.14,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9766
    },
    {
     "iteration": 400,
-    "minutes": 18.85,
+    "minutes": 19.42,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9766
    },
    {
     "iteration": 450,
-    "minutes": 21.21,
+    "minutes": 21.71,
     "phase": 0,
     "success": 0.9922
    },
    {
     "iteration": 500,
-    "minutes": 23.68,
+    "minutes": 24.0,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9609
    },
    {
     "iteration": 550,
-    "minutes": 26.11,
+    "minutes": 26.29,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9688
    },
    {
     "iteration": 600,
-    "minutes": 28.56,
+    "minutes": 28.58,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9766
    },
    {
     "iteration": 650,
-    "minutes": 30.82,
+    "minutes": 30.87,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9609
    },
    {
     "iteration": 700,
-    "minutes": 33.07,
+    "minutes": 33.16,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9453
    },
    {
     "iteration": 750,
-    "minutes": 35.48,
+    "minutes": 35.44,
     "phase": 0,
-    "success": 0.9922
+    "success": 0.9609
    },
    {
     "iteration": 799,
-    "minutes": 37.83,
+    "minutes": 37.69,
     "phase": 0,
-    "success": 1.0
+    "success": 0.9922
    },
    {
     "iteration": 800,
-    "minutes": 37.88,
+    "minutes": 37.74,
     "phase": 1,
-    "success": 0.9922
+    "success": 0.9766
    },
    {
     "iteration": 850,
-    "minutes": 40.26,
+    "minutes": 40.37,
     "phase": 1,
-    "success": 1.0
+    "success": 0.9297
    },
    {
     "iteration": 900,
-    "minutes": 42.61,
+    "minutes": 42.96,
     "phase": 1,
-    "success": 1.0
+    "success": 0.9844
    },
    {
     "iteration": 950,
-    "minutes": 44.91,
+    "minutes": 45.56,
     "phase": 1,
-    "success": 1.0
+    "success": 0.9766
    },
    {
     "iteration": 1000,
-    "minutes": 47.19,
+    "minutes": 48.15,
     "phase": 1,
-    "success": 1.0
+    "success": 0.9766
    },
    {
     "iteration": 1050,
-    "minutes": 49.47,
+    "minutes": 50.74,
     "phase": 1,
-    "success": 1.0
-   },
-   {
-    "iteration": 1098,
-    "minutes": 51.66,
-    "phase": 1,
-    "success": 1.0
+    "success": 0.9766
    },
    {
     "iteration": 1100,
-    "minutes": 51.8,
-    "phase": 2,
-    "success": 1.0
+    "minutes": 53.34,
+    "phase": 1,
+    "success": 0.9531
    },
    {
     "iteration": 1150,
-    "minutes": 54.54,
-    "phase": 2,
-    "success": 1.0
+    "minutes": 55.93,
+    "phase": 1,
+    "success": 0.9609
    },
    {
     "iteration": 1200,
-    "minutes": 57.2,
-    "phase": 2,
-    "success": 1.0
+    "minutes": 58.53,
+    "phase": 1,
+    "success": 0.9688
    },
    {
     "iteration": 1250,
-    "minutes": 59.7,
-    "phase": 2,
-    "success": 1.0
+    "minutes": 61.11,
+    "phase": 1,
+    "success": 0.9844
    },
    {
     "iteration": 1300,
-    "minutes": 62.27,
-    "phase": 2,
-    "success": 1.0
+    "minutes": 63.69,
+    "phase": 1,
+    "success": 0.9766
    },
    {
     "iteration": 1350,
-    "minutes": 64.84,
-    "phase": 2,
-    "success": 1.0
+    "minutes": 66.26,
+    "phase": 1,
+    "success": 0.9766
+   },
+   {
+    "iteration": 1398,
+    "minutes": 68.73,
+    "phase": 1,
+    "success": 0.9844
    },
    {
     "iteration": 1400,
-    "minutes": 67.49,
+    "minutes": 68.85,
     "phase": 2,
-    "success": 1.0
+    "success": 0.9688
    },
    {
     "iteration": 1450,
-    "minutes": 70.16,
+    "minutes": 71.66,
     "phase": 2,
-    "success": 0.9922
+    "success": 0.9844
    },
    {
     "iteration": 1500,
-    "minutes": 72.83,
+    "minutes": 74.32,
     "phase": 2,
     "success": 0.9922
    },
    {
     "iteration": 1550,
-    "minutes": 75.51,
+    "minutes": 76.97,
     "phase": 2,
-    "success": 1.0
+    "success": 0.9688
    },
    {
     "iteration": 1600,
-    "minutes": 78.09,
+    "minutes": 79.6,
     "phase": 2,
-    "success": 0.9922
+    "success": 0.9297
    },
    {
     "iteration": 1650,
-    "minutes": 80.71,
+    "minutes": 82.25,
     "phase": 2,
-    "success": 0.9844
+    "success": 0.9297
    },
    {
-    "iteration": 1697,
-    "minutes": 83.25,
+    "iteration": 1700,
+    "minutes": 84.86,
     "phase": 2,
-    "success": 0.9844
+    "success": 0.9766
+   },
+   {
+    "iteration": 1750,
+    "minutes": 87.49,
+    "phase": 2,
+    "success": 0.9688
+   },
+   {
+    "iteration": 1800,
+    "minutes": 90.12,
+    "phase": 2,
+    "success": 0.9453
+   },
+   {
+    "iteration": 1850,
+    "minutes": 92.76,
+    "phase": 2,
+    "success": 0.9688
+   },
+   {
+    "iteration": 1897,
+    "minutes": 95.22,
+    "phase": 2,
+    "success": 0.9688
    }
   ]
  },
@@ -237,219 +261,243 @@
    },
    {
     "iteration": 50,
-    "minutes": 2.46,
+    "minutes": 2.85,
     "phase": 0,
     "success": 0.0
    },
    {
     "iteration": 100,
-    "minutes": 4.82,
+    "minutes": 5.38,
     "phase": 0,
     "success": 0.0
    },
    {
     "iteration": 150,
-    "minutes": 7.21,
+    "minutes": 7.87,
     "phase": 0,
-    "success": 0.1953
+    "success": 0.0
    },
    {
     "iteration": 200,
-    "minutes": 9.55,
-    "phase": 0,
-    "success": 0.3672
-   },
-   {
-    "iteration": 250,
-    "minutes": 11.84,
-    "phase": 0,
-    "success": 0.3828
-   },
-   {
-    "iteration": 300,
-    "minutes": 14.2,
-    "phase": 0,
-    "success": 0.4531
-   },
-   {
-    "iteration": 350,
-    "minutes": 16.53,
-    "phase": 0,
-    "success": 0.4219
-   },
-   {
-    "iteration": 400,
-    "minutes": 18.85,
+    "minutes": 10.22,
     "phase": 0,
     "success": 0.4062
    },
    {
+    "iteration": 250,
+    "minutes": 12.55,
+    "phase": 0,
+    "success": 0.5547
+   },
+   {
+    "iteration": 300,
+    "minutes": 14.85,
+    "phase": 0,
+    "success": 0.625
+   },
+   {
+    "iteration": 350,
+    "minutes": 17.14,
+    "phase": 0,
+    "success": 0.5234
+   },
+   {
+    "iteration": 400,
+    "minutes": 19.42,
+    "phase": 0,
+    "success": 0.4453
+   },
+   {
     "iteration": 450,
-    "minutes": 21.21,
+    "minutes": 21.71,
+    "phase": 0,
+    "success": 0.5312
+   },
+   {
+    "iteration": 500,
+    "minutes": 24.0,
+    "phase": 0,
+    "success": 0.3203
+   },
+   {
+    "iteration": 550,
+    "minutes": 26.29,
+    "phase": 0,
+    "success": 0.5
+   },
+   {
+    "iteration": 600,
+    "minutes": 28.58,
     "phase": 0,
     "success": 0.5078
    },
    {
-    "iteration": 500,
-    "minutes": 23.68,
-    "phase": 0,
-    "success": 0.4297
-   },
-   {
-    "iteration": 550,
-    "minutes": 26.11,
-    "phase": 0,
-    "success": 0.4375
-   },
-   {
-    "iteration": 600,
-    "minutes": 28.56,
-    "phase": 0,
-    "success": 0.3516
-   },
-   {
     "iteration": 650,
-    "minutes": 30.82,
+    "minutes": 30.87,
     "phase": 0,
-    "success": 0.375
+    "success": 0.5234
    },
    {
     "iteration": 700,
-    "minutes": 33.07,
+    "minutes": 33.16,
     "phase": 0,
-    "success": 0.375
+    "success": 0.4609
    },
    {
     "iteration": 750,
-    "minutes": 35.48,
+    "minutes": 35.44,
     "phase": 0,
-    "success": 0.3281
+    "success": 0.4453
    },
    {
     "iteration": 799,
-    "minutes": 37.83,
+    "minutes": 37.69,
     "phase": 0,
-    "success": 0.3438
+    "success": 0.4453
    },
    {
     "iteration": 800,
-    "minutes": 37.88,
+    "minutes": 37.74,
     "phase": 1,
-    "success": 0.3906
+    "success": 0.4531
    },
    {
     "iteration": 850,
-    "minutes": 40.26,
+    "minutes": 40.37,
     "phase": 1,
-    "success": 0.3828
+    "success": 0.7344
    },
    {
     "iteration": 900,
-    "minutes": 42.61,
+    "minutes": 42.96,
     "phase": 1,
-    "success": 0.4688
+    "success": 0.7422
    },
    {
     "iteration": 950,
-    "minutes": 44.91,
+    "minutes": 45.56,
     "phase": 1,
-    "success": 0.4219
+    "success": 0.8516
    },
    {
     "iteration": 1000,
-    "minutes": 47.19,
+    "minutes": 48.15,
     "phase": 1,
-    "success": 0.3906
+    "success": 0.875
    },
    {
     "iteration": 1050,
-    "minutes": 49.47,
+    "minutes": 50.74,
     "phase": 1,
-    "success": 0.3359
-   },
-   {
-    "iteration": 1098,
-    "minutes": 51.66,
-    "phase": 1,
-    "success": 0.4922
-   },
-   {
-    "iteration": 1100,
-    "minutes": 51.8,
-    "phase": 2,
-    "success": 0.4219
-   },
-   {
-    "iteration": 1150,
-    "minutes": 54.54,
-    "phase": 2,
-    "success": 0.6328
-   },
-   {
-    "iteration": 1200,
-    "minutes": 57.2,
-    "phase": 2,
     "success": 0.8672
    },
    {
+    "iteration": 1100,
+    "minutes": 53.34,
+    "phase": 1,
+    "success": 0.8906
+   },
+   {
+    "iteration": 1150,
+    "minutes": 55.93,
+    "phase": 1,
+    "success": 0.8203
+   },
+   {
+    "iteration": 1200,
+    "minutes": 58.53,
+    "phase": 1,
+    "success": 0.8438
+   },
+   {
     "iteration": 1250,
-    "minutes": 59.7,
-    "phase": 2,
-    "success": 0.8984
+    "minutes": 61.11,
+    "phase": 1,
+    "success": 0.8359
    },
    {
     "iteration": 1300,
-    "minutes": 62.27,
-    "phase": 2,
-    "success": 0.9609
+    "minutes": 63.69,
+    "phase": 1,
+    "success": 0.8516
    },
    {
     "iteration": 1350,
-    "minutes": 64.84,
-    "phase": 2,
-    "success": 0.9453
+    "minutes": 66.26,
+    "phase": 1,
+    "success": 0.8594
+   },
+   {
+    "iteration": 1398,
+    "minutes": 68.73,
+    "phase": 1,
+    "success": 0.8672
    },
    {
     "iteration": 1400,
-    "minutes": 67.49,
+    "minutes": 68.85,
     "phase": 2,
-    "success": 0.9609
+    "success": 0.9219
    },
    {
     "iteration": 1450,
-    "minutes": 70.16,
-    "phase": 2,
-    "success": 0.9141
-   },
-   {
-    "iteration": 1500,
-    "minutes": 72.83,
+    "minutes": 71.66,
     "phase": 2,
     "success": 0.9062
    },
    {
-    "iteration": 1550,
-    "minutes": 75.51,
+    "iteration": 1500,
+    "minutes": 74.32,
     "phase": 2,
-    "success": 0.9766
+    "success": 0.875
+   },
+   {
+    "iteration": 1550,
+    "minutes": 76.97,
+    "phase": 2,
+    "success": 0.9141
    },
    {
     "iteration": 1600,
-    "minutes": 78.09,
+    "minutes": 79.6,
     "phase": 2,
-    "success": 0.9219
+    "success": 0.8984
    },
    {
     "iteration": 1650,
-    "minutes": 80.71,
+    "minutes": 82.25,
     "phase": 2,
-    "success": 0.9531
+    "success": 0.8672
    },
    {
-    "iteration": 1697,
-    "minutes": 83.25,
+    "iteration": 1700,
+    "minutes": 84.86,
     "phase": 2,
     "success": 0.9219
+   },
+   {
+    "iteration": 1750,
+    "minutes": 87.49,
+    "phase": 2,
+    "success": 0.9219
+   },
+   {
+    "iteration": 1800,
+    "minutes": 90.12,
+    "phase": 2,
+    "success": 0.9141
+   },
+   {
+    "iteration": 1850,
+    "minutes": 92.76,
+    "phase": 2,
+    "success": 0.8516
+   },
+   {
+    "iteration": 1897,
+    "minutes": 95.22,
+    "phase": 2,
+    "success": 0.8984
    }
   ]
  }

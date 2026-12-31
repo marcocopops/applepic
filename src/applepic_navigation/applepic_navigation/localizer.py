@@ -46,6 +46,7 @@ class Localizer(Node):
         self.declare_parameter('mode', 'truth')
         self.declare_parameter('orchard_config', default_cfg)
         self.declare_parameter('initial_yaw', 0.0)   # map heading at start (docked at the depot)
+        self.declare_parameter('use_trunks', True)   # false: GPS only (precise GPS, or trunks the detector does not know)
         self.declare_parameter('map_frame', 'map')
         self.declare_parameter('odom_frame', 'odom')
         self.declare_parameter('base_frame', 'base_footprint')
@@ -81,7 +82,8 @@ class Localizer(Node):
             self.create_subscription(Odometry, '/wheel_odom', self._on_wheel_odom, 20)
             self.create_subscription(Imu, '/imu', self._on_imu, 50)
             self.create_subscription(NavSatFix, '/gps/fix', self._on_fix, 10)
-            self.create_subscription(PoseArray, '/trees/trunks', self._on_trunks, 10)
+            if gp('use_trunks').value:
+                self.create_subscription(PoseArray, '/trees/trunks', self._on_trunks, 10)
             self.trunk_pub = self.create_publisher(PointStamped, '/localization/trunk_fix', 10)
         else:
             raise ValueError(f'unknown localization mode {self.mode!r} (truth or gps)')

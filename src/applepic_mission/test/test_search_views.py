@@ -32,7 +32,7 @@ def test_blocked_and_already_covered_views_are_skipped():
 def test_tree_is_finished_once_its_ground_is_seen_unless_an_apple_is_pending():
     v = make_views()
     v.start(0, (0.0, 4.0))
-    v.grid(0).seen = [True] * len(v.grid(0).seen)
+    v.grid(0).bearings = [[0.0]] * len(v.grid(0).cells)
     v.tracker.update([(4.0, 5.0)])
     assert not v.skip_covered(0) and '0x1@(4.00, 5.00)' in v.leave_note(0)
     v.tracker.remove(0)

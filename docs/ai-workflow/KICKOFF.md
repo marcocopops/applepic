@@ -85,7 +85,7 @@ speeding up the mission for its own sake, physical hardware (the human does it, 
 
 ## Roadmap
 
-**Human gate (temporary):** autonomous sessions stop after M22; the human decides when M23 starts (M19 is optional). Create `STOP` containing "M22 done, M23 waits for the human" and end the session. The learning project uses Isaac Lab 3.1.0, not 3.0 (D27).
+**Human gate (temporary):** R1 to R4 are done and merged into `main`. The human decides when M23 starts (M19 is optional). Create `STOP` containing "R4 done, M23 waits for the human" and end the session. The learning project uses Isaac Lab 3.1.0, not 3.0 (D27).
 
 M0 to M9 are done (see `docs/roadmap.md`). Each milestone below is validated headless.
 `e2e series` means `scripts/e2e_series.sh`, created by M10.
@@ -169,6 +169,18 @@ M0 to M9 are done (see `docs/roadmap.md`). Each milestone below is validated hea
   depot. Decide whether D19 can be reverted and record it.
   *Criterion:* `git grep` finds no `/world/*/remove` use in the picking path; a series of 3 runs of the default
   orchard: median at least 90 % deposited, no run under 80 %, at most 1800 s simulated.
+
+### Robot to build (D34, before M23)
+Layout, positions and drawing: `learning/reports/robot_layout.md`.
+- **R1 — New robot in Gazebo.** Chassis, 25 cm driven wheels, rear caster, crate, head and wrist cameras, front bumper, GPS lever arm.
+  *Criterion:* `make test` passes; `check_drive.sh`, `check_arm_control.sh` and `check_base.sh` pass; captures of both cameras; the robot stays upright when it
+  brakes with a full crate and the arm folded.
+- **R2 — Pick trained again.** The apple is let go in the back half of the crate (D35), about 4 cm above its floor or above the apples already there.
+  *Criterion:* at least 85 % success with all the perturbations of M18, crate empty to nine apples full; ONNX policy exported.
+- **R3 — `/pick` on the new robot.** The last look at the apple comes from the wrist camera.
+  *Criterion:* `check_skill_pick.sh`: at least 8 of 10 apples in the crate.
+- **R4 — Mission on the new robot.** Camera footprint, approach and clearances follow the new geometry.
+  *Criterion:* series of 3 runs of the default orchard: median at least 90 %, no run under 80 %, at most 1800 s simulated.
 
 ### Perception
 - **M23 — Auto-labelled dataset and trap scenes.** Config `orchard_traps.yaml` (red non-apple objects of several

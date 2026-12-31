@@ -1,0 +1,17 @@
+# Take the apples out of the crate and put them down on the ground, one beside the other. The robot stands still. Ends with the arm folded.
+# Stops when the crate is empty, when no place is left, or when no apple can be taken any more: those stay in the crate.
+geometry_msgs/Point[] spots        # free places on the ground in the order to fill them, base_footprint; places with the same x are a row
+geometry_msgs/Point[] laid         # apples already on the ground near them
+uint8 in_crate                     # apples believed in the crate, 0 when unknown: with fewer in sight the arm looks a second time
+bool again                         # same crate as the last goal, the robot only moved: the correction of the joint angles is still good
+---
+bool success                       # the robot believes that the crate is empty
+string message
+uint8 moved                        # apples put down
+uint8 left                         # apples still seen in the crate
+uint8 dropped                      # apples lost on the way, outside the crate
+uint8[] used                       # numbers of the places filled, in `spots`
+float32 duration                   # s
+---
+string phase                       # look, think, reach, carry, lay or fold
+uint8 moved

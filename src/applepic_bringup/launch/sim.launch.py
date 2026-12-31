@@ -5,6 +5,7 @@
 Either way the robot pose for the other nodes is /localization/odom and TF map -> base_footprint.
 """
 import os
+import xml.etree.ElementTree as ET
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -17,7 +18,7 @@ from launch_ros.actions import Node
 import xacro
 
 from applepic_bringup.launch_args import (
-    declare_localization_args, declare_orchard_arg, orchard_config_path)
+    coarse_gps, declare_localization_args, declare_orchard_arg, orchard_config_path)
 
 
 def _setup(context):
@@ -32,6 +33,9 @@ def _setup(context):
         os.path.join(description_share, 'urdf', 'applepic.urdf.xacro'),
         mappings={'arm_controllers': os.path.join(description_share, 'config', 'arm_controllers.yaml')},
     ).toxml()
+
+    # The antenna is not above the wheel axis: the localizer needs its place on the robot.
+    antenna = ET.fromstring(robot_description).find("joint[@name='gps_joint']/origin").get('xyz').split()
 
     gz_args = f'-r {world}'
     seed = int(LaunchConfiguration('gps_seed').perform(context))
@@ -89,7 +93,9 @@ def _setup(context):
         executable='localizer',
         parameters=[{'use_sim_time': True, 'mode': localization,
                      'orchard_config': orchard_config_path(),
-                     'initial_yaw': float(LaunchConfiguration('yaw').perform(context))}],
+                     'initial_yaw': float(LaunchConfiguration('yaw').perform(context)),
+                     'use_trunks': coarse_gps(*(LaunchConfiguration(n).perform(context) for n in ('gps_noise', 'gps_bias'))),
+                     'antenna_x': float(antenna[0]), 'antenna_y': float(antenna[1])}],
         output='screen',
     )
     # A bridge that subscribes to /clock before gz advertises it often never receives it (8 starts out of 18 on a busy

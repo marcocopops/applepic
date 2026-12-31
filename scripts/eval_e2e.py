@@ -5,7 +5,8 @@ Listens to /mission/stats (JSON), /basket/picked, /clock and the pose estimate
 (/localization/odom, compared with the ground truth /odom) until the mission state is DONE,
 --sim-limit simulated seconds elapse or --timeout wall seconds elapse. Then queries the gz model
 list and scores the run with `applepic_mission.metrics.evaluate` (written to --out as JSON).
-Exits 0 on PASS.
+Exits 0 on PASS. `--simulator newton`: the apples left are those of /world/poses that are not on the heap of the depot.
+`--unload arm`: an apple counts when it lies on the marked area of the depot at the end, in truth.
 """
 import argparse
 import json
@@ -13,6 +14,8 @@ import subprocess
 import sys
 import time
 
+from applepic_mission.basket import on_heap
+from applepic_mission.depot import on_area
 from applepic_mission.metrics import evaluate
 from applepic_navigation.controller import yaw_from_quaternion
 from applepic_navigation.localization import PoseErrorTracker
@@ -22,6 +25,7 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rosgraph_msgs.msg import Clock
 from std_msgs.msg import String
+from tf2_msgs.msg import TFMessage
 import yaml
 
 
@@ -62,6 +66,8 @@ def gz_pose(name):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--manifest', default='src/applepic_gazebo/worlds/orchard_apples.yaml')
+    ap.add_argument('--simulator', choices=('gazebo', 'newton'), default='gazebo')
+    ap.add_argument('--unload', choices=('sim', 'arm'), default='sim')
     ap.add_argument('--min-ratio', type=float, default=0.8)
     ap.add_argument('--sim-limit', type=float, default=1200.0, help='simulated seconds')
     ap.add_argument('--timeout', type=float, default=1800.0, help='wall seconds')
@@ -73,7 +79,8 @@ def main():
     ap.add_argument('--out', default='artifacts/e2e_metrics.json')
     args = ap.parse_args()
     with open(args.manifest) as f:
-        manifest = [a['name'] for a in yaml.safe_load(f)['apples']]
+        world = yaml.safe_load(f)
+    manifest = [a['name'] for a in world['apples']]
 
     rclpy.init()
     node = Node('eval_e2e')
@@ -109,6 +116,11 @@ def main():
     node.create_subscription(Odometry, '/localization/odom',
                              lambda m: loc_error.add_estimate(*odom_sample(m)), 50)
 
+    places = {}         # newton: name -> true (x, y)
+    if args.simulator == 'newton':
+        node.create_subscription(TFMessage, '/world/poses', lambda m: places.update(
+            {t.child_frame_id: (t.transform.translation.x, t.transform.translation.y, t.transform.translation.z) for t in m.transforms}), 1)
+
     def sim_s():
         return clock[1] - clock[0] if clock[0] is not None else 0.0
 
@@ -121,16 +133,24 @@ def main():
             last_print = time.monotonic()
             print(f'[wall {last_print - start:.0f} s, sim {sim_s():.0f} s] picked {len(picked)}, '
                   f'state {stats[0].get("state")}, tree {stats[0].get("tree")}', flush=True)
-    wall = time.monotonic() - start
-    models = gz_models()
-    left_poses = {n: gz_pose(n) for n in manifest if n in models}
+    wall, laid = time.monotonic() - start, None
+    if args.simulator == 'newton':
+        laid = {n for n in manifest if n in places and on_area(world['depot'], places[n])} if args.unload == 'arm' else None
+        models = {n for n, (x, y, _) in places.items() if args.unload == 'arm' or not on_heap(world['depot'], x, y)}
+        left_poses = {n: [round(v, 3) for v in places[n]] for n in manifest if n in models}
+    else:
+        models = gz_models()
+        left_poses = {n: gz_pose(n) for n in manifest if n in models}
     node.destroy_node()
     rclpy.try_shutdown()
 
     m = evaluate(stats[0], manifest, picked, models, sim_s(), wall, args.min_ratio,
-                 args.sim_limit)
+                 args.sim_limit, laid)
     if args.seed is not None:
         m['seed'] = args.seed
+    m['simulator'], m['unload'] = args.simulator, args.unload
+    if places:
+        m['final_places'] = {n: [round(v, 3) for v in p] for n, p in places.items()}
     m['apples_left_final_xy'] = left_poses
     m['localization'] = {'mode': args.localization, 'gps_noise_m': args.gps_noise,
                          'gps_bias_m': args.gps_bias, **loc_error.summary()}

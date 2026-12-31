@@ -1,7 +1,8 @@
 """Pure-Python bump handling (no rclpy): escape, obstacle memory, trees out of reach.
 
 A bump (the pose estimate led the robot into a trunk) makes the robot drive back, or forward if it
-still touches something, then pivot. A bump away from any trunk reveals an unknown obstacle: the
+still touches something or was held, then pivot. Held: a straight move that turned the robot or hardly moved it. The bumper does
+not feel a trunk behind a wheel, around which the robot would turn for ever (D46). A bump away from any trunk reveals an unknown obstacle: the
 edge of the chassis facing the direction of travel touched it, somewhere along its width, so three
 points of that edge are remembered for the whole mission. `BumpEscape` does this; the mission
 decides what to do with the interrupted apple, view or move.
@@ -12,16 +13,20 @@ the end of the loop, then left out.
 import math
 from dataclasses import dataclass
 
+from applepic_navigation.controller import wrap_angle
+
 
 @dataclass
 class BumpParams:
     escape_speed: float = 0.2       # m/s, driving away from a bump
-    escape_time: float = 2.0        # s, then the robot checks that it is free
+    escape_time: float = 3.0        # s, then the robot checks that it is free; far enough to turn (bump_clearance)
+    escape_turn: float = 0.3        # rad, turned more than this on a straight escape: something holds the robot
+    escape_moved: float = 0.5       # part of the distance of a straight escape under which something holds it
     bump_memory: float = 0.3        # s, a contact this recent means the robot is touching something
-    bump_front: float = 0.40        # m, base origin to the front of the chassis
-    bump_rear: float = 0.20         # m, base origin to the rear of the chassis
-    bump_half_width: float = 0.3    # m, half width of the bumper (the contact is somewhere along it)
-    bump_clearance: float = 0.7     # m, base path vs contact point (0.5 = pivot radius of the chassis)
+    bump_front: float = 0.18        # m, base origin to the front of the chassis
+    bump_rear: float = 0.44         # m, base origin to the rear of the chassis
+    bump_half_width: float = 0.315  # m, half width of the bumper (the contact is somewhere along it)
+    bump_clearance: float = 0.7     # m, base path vs contact point (0.51 = pivot radius of the chassis)
     bump_pick_clearance: float = 0.55  # m, same for a straight approach to an apple
     bump_merge: float = 0.1         # m, a contact this close to a known one is the same point
     bump_trunk_gate: float = 0.5    # m, a contact this close to a trunk axis is that trunk
@@ -40,6 +45,7 @@ class BumpEscape:
         self.last_bump = None
         self.until = None           # end of the current leg, None when not escaping
         self.flips = 0
+        self.leg_from = None        # pose at the start of the current leg
         self.hit = None             # contact point of the last escape, None if it was a trunk
         self.tried = set()          # tracks and views already given one more try after a bump
 
@@ -65,17 +71,23 @@ class BumpEscape:
         """Start escaping from the contact made at `pose` while driving at `last_v` m/s; return
         True if it reveals a new obstacle."""
         self.hit, new = self._remember(pose, last_v)
-        self.flips = 0
+        self.flips, self.leg_from = 0, pose
         self.until = now + self.p.escape_time
         return new
 
-    def step(self, now):
+    def _held(self, pose):
+        """True if the straight leg that ends at `pose` did not go straight, or not far."""
+        (x, y, yaw), leg = self.leg_from, self.p.escape_speed * self.p.escape_time
+        return self.flips % 3 != 2 and (abs(wrap_angle(pose[2] - yaw)) > self.p.escape_turn
+                                        or math.dist(pose[:2], (x, y)) < self.p.escape_moved * leg)
+
+    def step(self, pose, now):
         """(linear, angular) command of the escape under way, None once the robot is free."""
         if now >= self.until:
-            if not self.touching(now):
+            if not self.touching(now) and not self._held(pose):
                 self.until = None
                 return None
-            self.flips += 1                # blocked this way too
+            self.flips, self.leg_from = self.flips + 1, pose      # blocked this way too
             self.until = now + self.p.escape_time
         phase = self.flips % 3             # back, forward, then pivot to change the angle
         if phase == 2:

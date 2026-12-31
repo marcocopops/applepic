@@ -58,9 +58,9 @@ def main():
         ax.scatter(*zip(*still), color='#d62728', s=30, label=f'apples left ({len(still)})')
     ax.set_aspect('equal')
     if simple:
-        ax.scatter([a['x'] for a in apples], [a['y'] for a in apples], color='#d62728', s=14, zorder=3)
-        ax.legend(*zip(*[(h, name) for h, name in zip(*ax.get_legend_handles_labels()) if name in ('trees', 'depot')]),
-                  loc='center', bbox_to_anchor=(0.5, 0.52), ncols=2, frameon=False, fontsize=8)
+        ax.scatter([a['x'] for a in apples], [a['y'] for a in apples], color='#d62728', s=14, zorder=3, label='apples')
+        ax.legend(*zip(*[(h, name) for h, name in zip(*ax.get_legend_handles_labels()) if name in ('trees', 'depot', 'apples')]),
+                  loc='lower right', ncols=3, frameon=False, fontsize=8, handletextpad=0.1, columnspacing=1.0)
         ax.axis('off')
         fig.subplots_adjust(0, 0, 1, 1)
         fig.savefig(png_path, dpi=200)

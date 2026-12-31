@@ -8,7 +8,9 @@ Subscribes: gz contact sensors /gripper/fixed_contact and /gripper/moving_contac
             /arm_controller/commands, to know whether the jaw squeezes.
 Publishes:  /gripper/holding (std_msgs/Bool).
 """
+import subprocess
 import threading
+import time
 
 from gz.msgs10.boolean_pb2 import Boolean
 from gz.msgs10.contacts_pb2 import Contacts
@@ -40,16 +42,28 @@ class AppleHolder(Node):
         self.grip = Grip()
         self.joints = {}            # apple -> (attach publisher, detach publisher) of its DetachableJoint
         self.holding = self.create_publisher(Bool, '/gripper/holding', 10)
+        self.poses = f'/world/{self.world}/pose/info'
+        self._wait_for_gazebo([self.poses, '/gripper/fixed_contact', '/gripper/moving_contact'])
         self.gz = GzNode()
         for finger in ('fixed', 'moving'):
             self.gz.subscribe(Contacts, f'/gripper/{finger}_contact',
                               lambda msg, finger=finger: self._on_contacts(finger, msg))
         self.robot_id = None
-        self.poses = f'/world/{self.world}/pose/info'
         self.gz.subscribe(Pose_V, self.poses, self._on_poses)
         self.jaw_target = 0.0
         self.create_subscription(Float64MultiArray, '/arm_controller/commands', self._on_command, 1)
         self.create_subscription(JointState, '/joint_states', self._update, 1)
+
+    def _wait_for_gazebo(self, topics):
+        """Without this wait, no apple was ever held in 2 starts out of 12: probably a gz subscription lost before its topic existed."""
+        while rclpy.ok():
+            try:
+                known = subprocess.run(['gz', 'topic', '-l'], capture_output=True, text=True, timeout=5).stdout.split()
+            except subprocess.TimeoutExpired:
+                continue
+            if set(topics) <= set(known):
+                return
+            time.sleep(0.2)
 
     def _on_poses(self, msg):
         """Only for the entity number of the robot: gz ignores a name in the request that adds a plugin."""

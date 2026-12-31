@@ -21,6 +21,9 @@ obstacles; every move plans around them. The robot then gives up what it was doi
 view), or tries it once more if it hit an unknown obstacle. A tree still not reached after
 `max_goto_bumps` bumps is put off to the end of the loop, then left out (`bumps.TreeTour`).
 
+With a `carpet` (`depot.Carpet`) the arm empties the crate itself: GOTO_BASE ends where `depot.DepotRun` begins, and UNLOAD is that run. The caller has the
+arm work while `depot_run.request` is set, then calls `depot_run.on_arm_done`. The mission then counts the apples of its crate itself (`capacity`).
+
 `step(pose, now)` returns the velocity command for the current state; the caller feeds events
 with `on_detections`, `on_bump`, `on_basket_full` and `on_unloaded`, calls the unload service while
 `unload_requested` is set, and when `arm.goal` is set has the arm pick there, then calls `on_pick_done`.
@@ -32,9 +35,10 @@ from operator import attrgetter
 from applepic_mission.anchor import AnchorParams, TrunkAnchor
 from applepic_mission.apple_tracker import AppleTracker
 from applepic_mission.approach import (
-    ApproachParams, ClearanceParams, approach_is_clear, approach_stop)
+    ApproachParams, ClearanceParams, approach_is_clear, approach_stop, turned_to)
 from applepic_mission.arm_pick import ArmParams, ArmPick
 from applepic_mission.bumps import BumpEscape, BumpParams, TreeTour
+from applepic_mission.depot import DepotRun
 from applepic_mission.motion import FaceParams, face_rate, follow_path
 from applepic_mission.search_views import SearchParams, SearchViews
 from applepic_mission.stats import MissionStats
@@ -57,11 +61,12 @@ class MissionParams(SearchParams, BumpParams, AnchorParams, FaceParams, Clearanc
     approach_timeout: float = 30.0  # s, give up an apple not reached in time
     loops: int = 1                  # 0 = forever
     view_timeout: float = 40.0      # s, give up a search view not reached in time
+    capacity: int = 0               # apples in a full crate, as counted by the mission itself; 0: only `on_basket_full` tells
 
 
 class Mission:
 
-    def __init__(self, trees, depot, params=None, nav=None, approach=None, tracker=None, camera=None):
+    def __init__(self, trees, depot, params=None, nav=None, approach=None, tracker=None, camera=None, carpet=None):
         self.trees = [tuple(t) for t in trees]
         self.depot = tuple(depot)
         self.p = params or MissionParams()
@@ -79,7 +84,8 @@ class Mission:
         self.basket_full = False
         self.resume_tree = False    # unloading because the basket was full mid-loop
         self.unload_requested = False
-        self.carried = 0            # apples picked since the last unload
+        self.carpet, self.depot_run = carpet, None
+        self.carried = 0            # apples in the crate, as far as the robot knows
         # SEARCH bookkeeping
         self.phase = None           # move | face | look | pause
         self.look_until = None
@@ -132,17 +138,23 @@ class Mission:
             self.tracker.remove(self.target)
         self.stats.on_pick(picked)
         self.carried += picked
+        if self.p.capacity:
+            self.basket_full = self.carried >= self.p.capacity
         self._drop_target()
         self._set_state(SEARCH, note)
         self.phase, self.look_until = 'pause', now + self.p.look_time
 
-    def on_unloaded(self, count=None):
+    def on_unloaded(self, count=None, left=0):
+        """`left`: apples that stay in the crate."""
         if self.state != UNLOAD:
             return
         self.unload_requested = False
         self.stats.unloaded += self.carried if count is None else count
-        self.carried = 0
-        self.basket_full = False
+        self.carried = left
+        self.basket_full = bool(self.p.capacity) and left >= self.p.capacity
+        if self.basket_full and not count:
+            self._set_state(DONE, 'the crate cannot be emptied')
+            return
         if self.resume_tree:
             self.resume_tree = False
             self._enter_goto_tree()
@@ -185,7 +197,11 @@ class Mission:
         self.resume_tree = resume
         self._drop_target()
         self._set_state(GOTO_BASE, ('basket full' if resume else 'end of loop') + note)
-        self.path = self._plan(self.depot, self.trees, self.p.travel_clearance)
+        goal = self.depot
+        if self.carpet is not None:         # the orchard is on the side of +x (depot.py)
+            self.depot_run = DepotRun(self.depot, 0.0, self.carpet, self.carried, self.nav)
+            goal = self.depot_run.path[-1]
+        self.path = self._plan(goal, self.trees, self.p.travel_clearance)
 
     def _enter_search(self, resume=False, note=''):
         """Start the search pattern of the current tree, or resume it at the current point."""
@@ -229,11 +245,11 @@ class Mission:
         else:
             self._enter_goto_base(resume=False, note=f' ({note})')
 
-    def approach_feasible(self, ax, ay):
+    def approach_feasible(self, ax, ay, slack=0.0):
         """True if the straight approach to an apple at (ax, ay) keeps the base off the trunk."""
         xy = self._pose[:2]
         stop = approach_stop(xy, (ax, ay), self.approach)
-        return stop is not None and approach_is_clear(xy, stop, self.trees[self.tree], self.obstacles, self.p)
+        return stop is not None and approach_is_clear(xy, stop, self.trees[self.tree], self.obstacles, self.p, slack)
 
     def candidates(self):
         """Confirmed apples of the current tree that can be approached from here, nearest first."""
@@ -268,7 +284,8 @@ class Mission:
             SEARCH: self._step_search,
             PICK: self._step_pick,
             GOTO_BASE: self._step_goto_base,
-        }.get(self.state)               # none: UNLOAD, DONE
+            UNLOAD: self._step_unload,
+        }.get(self.state)               # none: DONE
         return handler(now) if handler else (0.0, 0.0)
 
     def _step_escape(self, now):
@@ -278,7 +295,7 @@ class Mission:
                 return None
             self.stats.bumps += 1
             self.stats.obstacles += self.bumps.start(self._pose, self.last_v, now)
-        cmd = self.bumps.step(now)
+        cmd = self.bumps.step(self._pose, now)
         if cmd is None:
             self._after_escape()
             return 0.0, 0.0
@@ -383,10 +400,16 @@ class Mission:
                 note = f'gave up track {track.id} at ({track.x:.2f}, {track.y:.2f})'
             self._enter_search(resume=True, note=note)
             return 0.0, 0.0
+        place = track.x, track.y        # chosen from elsewhere: the robot may have backed off to turn since
+        room_to_turn = math.dist(self._pose[:2], self.trees[self.tree]) >= self.p.trunk_stop_clearance - self.p.approach_slack
+        if (self.arm.since is None and room_to_turn and turned_to(*self._pose, *place, self.approach)
+                and not self.approach_feasible(*place, self.p.approach_slack)):
+            self._enter_search(resume=True, note='no room to approach the apple at ({:.2f}, {:.2f}) from here'.format(*place))
+            return 0.0, 0.0
         cmd = self.arm.step(self._pose, track, self.approach, now)
         if cmd is None:
             self.tracker.remove(track.id)
-            self._enter_search(resume=True, note=f'no apple left at ({track.x:.2f}, {track.y:.2f})')
+            self._enter_search(resume=True, note='no apple left at ({:.2f}, {:.2f})'.format(*place))
         return cmd or (0.0, 0.0)
 
     def _step_goto_base(self, now):
@@ -395,5 +418,16 @@ class Mission:
             return v, w
         self.goto_bumps = 0
         self._set_state(UNLOAD)
-        self.unload_requested = True
+        self.unload_requested = self.depot_run is None
         return 0.0, 0.0
+
+    def _step_unload(self, now):
+        run = self.depot_run
+        if run is None:
+            return 0.0, 0.0
+        cmd = run.step(self._pose, now)
+        if run.done:
+            self.depot_run = None
+            self.stats.dropped += run.dropped
+            self.on_unloaded(run.moved, run.left)
+        return cmd

@@ -1,0 +1,37 @@
+[project]
+name = "applepic_sim_newton"
+version = "0.1.0"
+description = "Realistic world of ApplePic: Newton physics and OVRTX rendering, without the Isaac Sim application."
+requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
+# Same versions as learning/ (Isaac Lab 3.1.0 pairs them with ovrtx 0.7.0).
+dependencies = [
+    "newton==1.9.0",
+    "mujoco-core==4.1.0",
+    "mujoco-warp==4.1.0",
+    "warp-lang==1.20.1",
+    "ovrtx==0.7.0.1794596436",
+    "ovstage==0.4.0.1794520352",
+    "numpy",
+    "pillow",
+    "pyyaml",
+    "trimesh",
+    "scipy",
+    "usd-core>=25.8,<26.12",
+    "opencv-python-headless",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+ovrtx = { index = "nvidia" }
+
+[[tool.uv.index]]
+name = "nvidia"
+url = "https://pypi.nvidia.com"
+explicit = true
+
+[dependency-groups]
+dev = ["pytest>=8.3"]

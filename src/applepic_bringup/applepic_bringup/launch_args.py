@@ -33,3 +33,8 @@ def orchard_config_path():
     """Path for the `orchard_config` node parameter (joining an absolute path keeps it as is)."""
     return PathJoinSubstitution(
         [FindPackageShare('applepic_gazebo'), 'config', LaunchConfiguration('orchard_config')])
+
+
+def coarse_gps(noise, bias):
+    """True if the error of this GPS is worth correcting on the tree trunks. RTK is better than the trunks, and a false one would only do harm."""
+    return max(float(noise), float(bias)) > 0.1

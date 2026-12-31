@@ -49,39 +49,43 @@ env -u PYTHONPATH .venv/bin/python scripts/check_onnx.py --checkpoint "$CK"
 `isaaclab play` always exports the policy to `exported/` next to the checkpoint. The ONNX model is two files (`policy.onnx` and
 `policy.onnx.data`), and its actions must be clipped to [-1, 1]. Do not pass `--deterministic` (it breaks this scene).
 
-## Apple task (M17)
+## Apple task on the robot of D35 (R2, R3)
+The task since the branch `robot-d34`: pick an apple of 6 to 9 cm in front of the robot, let it go where there is room in the sloping crate (0 to 9
+apples in it already), fold the arm. The version for the old robot (M17, M18) is on `main`; its checkpoints do not fit this task.
 ```bash
-# Starting poses: 3 min, once
-env -u PYTHONPATH .venv/bin/python scripts/m17_resets.py --visualizer none
+# Starting poses: about 14 min of planning on 12 CPU cores, then 2 min on the GPU, once
+env -u PYTHONPATH OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python scripts/r2_resets.py --plan
+env -u PYTHONPATH .venv/bin/python scripts/r2_resets.py --visualizer none
 
-# Training: 38 min, 1.7 GB of VRAM. Add --checkpoint <model.pt> to continue a run
+# 1. Exact sensors. Add --checkpoint <model.pt> to continue a run
 env -u PYTHONPATH timeout 90m .venv/bin/isaaclab train --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101 \
-  --num_envs 4096 --seed 42 --max_iterations 800 --run_name m17 --visualizer none
-
-CK=$(ls -d $PWD/logs/rsl_rl/pick_apple_state/*_m17b)/model_1098.pt
+  --num_envs 4096 --seed 42 --max_iterations 800 --run_name r2 --visualizer none
+# 2. From there, with the sensor and motor errors of M18
+env -u PYTHONPATH timeout 90m .venv/bin/isaaclab train --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101-Robust \
+  --num_envs 4096 --seed 42 --max_iterations 600 --run_name r2 --visualizer none --checkpoint <model of step 1>
+# 3. Same command from step 2 with --max_iterations 500 --run_name r3: the exported policy. Since R3 the task looks at the apple once
+#    and rewards the release point; the runs of steps 1 and 2 were made before that change.
+```
+Runs are in `logs/rsl_rl/pick_apple_state/` and `pick_apple_robust/`. With `CK` a checkpoint:
+```bash
 # Watch four arms at real speed (Ctrl+C to stop)
-env -u PYTHONPATH .venv/bin/isaaclab play --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101 --num_envs 4 \
+env -u PYTHONPATH .venv/bin/isaaclab play --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101-Robust --num_envs 4 \
   --checkpoint "$CK" --visualizer newton_gl --real-time
 
-# Success rate over 1024 fixed starts (line APPLEPIC_EVAL_RESULT)
-env -u PYTHONPATH .venv/bin/isaaclab play --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101 --num_envs 1024 \
+# Success rate over 1024 fixed starts, with crates never seen in training (line APPLEPIC_EVAL_RESULT)
+env -u PYTHONPATH .venv/bin/isaaclab play --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101-Robust --num_envs 1024 \
   --checkpoint "$CK" --visualizer none --external_callback applepic_learning.pick_apple.evaluation.count_episodes
 
-# Is it physical? Torques, release height, distance to the camera; --substeps 8 for finer physics
-env -u PYTHONPATH .venv/bin/python scripts/m17_check.py --policy "$(dirname "$CK")/exported/policy.pt" --visualizer none
+# Is it physical? Torques, place and height of the release, distance to the camera, success by number of apples; --substeps 8 for finer physics,
+# --look to start every pick from the pose where the robot looks at the apple
+env -u PYTHONPATH .venv/bin/python scripts/m17_check.py --robust --look --policy "$(dirname "$CK")/exported/policy.pt" --visualizer none
+env -u PYTHONPATH .venv/bin/python scripts/check_onnx.py --checkpoint "$CK" --task ApplePic-Pick-Apple-SO101-Robust --presets ''
 ```
 
-## Robust apple task (M18)
-Same commands as M17 with the task `ApplePic-Pick-Apple-SO101-Robust`. Its runs are in `logs/rsl_rl/pick_apple_robust/`.
+## Look at the apple (R3)
+Poses where the arm stops to look at the apple, written to `src/applepic_skills/config/look.json` (about 1 min, CPU):
 ```bash
-# Training from the M17 policy: 32 min, 1.6 GB of VRAM, with a brief peak of 5.8 GB when it starts
-env -u PYTHONPATH timeout 90m .venv/bin/isaaclab train --rl_library rsl_rl --task ApplePic-Pick-Apple-SO101-Robust \
-  --num_envs 4096 --seed 42 --max_iterations 600 --run_name m18 --visualizer none \
-  --checkpoint $(ls -d $PWD/logs/rsl_rl/pick_apple_state/*_m17b)/model_1098.pt
-
-CK=$(ls -d $PWD/logs/rsl_rl/pick_apple_robust/*_m18a)/model_1697.pt
-env -u PYTHONPATH .venv/bin/python scripts/m17_check.py --robust --policy "$(dirname "$CK")/exported/policy.pt" --visualizer none
-env -u PYTHONPATH .venv/bin/python scripts/check_onnx.py --checkpoint "$CK" --task ApplePic-Pick-Apple-SO101-Robust --presets ''
+env -u PYTHONPATH CUDA_VISIBLE_DEVICES= .venv/bin/python scripts/r3_look_poses.py
 ```
 
 ## Reference for Gazebo (M21)
@@ -97,6 +101,13 @@ env -u PYTHONPATH .venv/bin/python scripts/m16_reach.py         # reach map, tor
 env -u PYTHONPATH .venv/bin/python scripts/m16_lift.py --view   # watch the arm pick three apples; without --view: measure
 env -u PYTHONPATH .venv/bin/python scripts/m16_grip.py          # gripper alone: apple size, depth, friction
 env -u PYTHONPATH .venv/bin/python -m pytest -q tests
+```
+
+## Layout of the prototype (D34)
+`applepic_learning/layout.py` checks where the arm reaches on a robot layout, and its balance; `scripts/robot_layout.py` compares the layouts and
+draws the chosen one (about 40 s, CPU). The simulated robot follows it since R1, the training task since R2 (`applepic_learning/prototype.py`). Report: `reports/robot_layout.md`.
+```bash
+env -u PYTHONPATH OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python scripts/robot_layout.py
 ```
 
 ## Images of the main README

@@ -6,7 +6,7 @@ import pytest
 
 from applepic_perception.detector import HsvParams, annotate, detect_apples, red_mask
 from applepic_perception.projection import (
-    pixel_to_ray, project_pixel_to_plane, project_point_to_pixel, quaternion_to_matrix)
+    pixel_to_ray, project_pixel_to_plane, project_point_to_pixel, quaternion_to_matrix, ray_hits_box, tilt_matrix, width_on_plane)
 from applepic_perception.trunk import detect_trunks, fit_circle_known_radius, trunk_mask
 
 GRASS_BGR = (101, 176, 116)   # sampled from a sim camera frame
@@ -248,3 +248,45 @@ def test_circle_fit_recovers_center_from_a_short_arc():
     pts = np.column_stack([3.0 + 0.1 * np.cos(angles), 1.0 + 0.1 * np.sin(angles)])
     center, residual = fit_circle_known_radius(pts, 0.1, (0.0, 1.0))
     assert np.allclose(center, (3.0, 1.0), atol=1e-6) and residual < 1e-6
+
+
+def test_apples_of_the_crate_are_told_from_those_on_the_ground():
+    camera, crate = np.array([-0.095, 0.0, 0.65]), ([-0.24, -0.25, 0.15], [0.15, 0.25, 0.26])
+    for stored in ((0.10, 0.10, 0.22), (0.10, -0.2, 0.30), (-0.05, 0.0, 0.20)):
+        assert ray_hits_box(np.array(stored) - camera, camera, *crate)
+    for ground in ((0.30, 0.05, 0.04), (0.34, 0.05, 0.04), (0.2, 0.6, 0.04), (2.0, -1.0, 0.04)):
+        assert not ray_hits_box(np.array(ground) - camera, camera, *crate)
+    assert not ray_hits_box(np.array([0.0, 0.0, 1.0]), camera, *crate)       # the box is behind
+
+
+def test_width_of_a_spot_on_the_ground():
+    # Camera 0.9 m high, tilted down: a sphere has the width of its diameter, near or far; a speck of soil is far smaller.
+    optical = np.array([[0, 0, 1], [-1, 0, 0], [0, -1, 0]])
+    r, t = _rot_y(0.7) @ optical, np.array([0.0, 0.0, 0.9])
+    for x in (0.6, 1.0, 2.5):
+        place = np.array([x, 0.1, 0.04])
+        u, v = project_point_to_pixel(place, K, r, t)
+        depth = (r.T @ (place - t))[2]
+        assert width_on_plane(u, v, F * 0.04 / depth, K.ravel(), r, t, plane_z=0.04) == pytest.approx(0.08, abs=0.002)
+    assert width_on_plane(u, v, 2, K.ravel(), r, t, plane_z=0.04) < 0.03
+    assert width_on_plane(W / 2, 0, 5, K.ravel(), _rot_y(-0.5) @ optical, t, plane_z=0.04) == 0.0      # above the horizon
+
+
+def test_tilt_keeps_pitch_and_roll_and_drops_the_heading():
+    lean = _rot_y(0.05) @ _rot_x(-0.03)
+    R = _rot_z(2.1) @ lean
+    w = math.sqrt(1 + np.trace(R)) / 2
+    q = (R[2, 1] - R[1, 2]) / (4 * w), (R[0, 2] - R[2, 0]) / (4 * w), (R[1, 0] - R[0, 1]) / (4 * w), w
+    np.testing.assert_allclose(tilt_matrix(*q), lean, atol=1e-9)
+
+
+def test_the_lean_of_the_robot_moves_a_far_apple():
+    """1.4 degrees of pitch, usual on uneven ground (D46): 20 cm at 2.5 m if it is ignored, nothing if it is known."""
+    lens = np.array([[0, 0, 1.0], [-1, 0, 0], [0, -1, 0]])       # optical frame -> camera link
+    camera, place = _rot_y(0.4887) @ lens, np.array([-0.095, 0.0, 0.65])
+    lean, apple = _rot_y(math.radians(-1.4)), np.array([2.4, 0.3, 0.04])
+    u, v = project_point_to_pixel(apple, K, lean @ camera, lean @ place)
+    known = project_pixel_to_plane(u, v, K, lean @ camera, lean @ place, plane_z=0.04)
+    ignored = project_pixel_to_plane(u, v, K, camera, place, plane_z=0.04)
+    assert math.dist(known, apple[:2]) < 1e-6
+    assert 0.1 < math.dist(ignored, apple[:2]) < 0.4

@@ -8,6 +8,7 @@ class MissionStats:
     missed: int = 0                 # picks by the arm that brought nothing
     failed: int = 0                 # apples given up
     unloaded: int = 0
+    dropped: int = 0                # apples lost by the arm at the depot
     loops_done: int = 0
     trees_searched: int = 0
     bumps: int = 0

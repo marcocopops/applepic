@@ -20,12 +20,13 @@ def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'docs/media/learning_curve.png')
     with open(os.path.join(ROOT, 'learning/reports/learning_curve.json'), encoding='utf-8') as f:
         data = json.load(f)
-    split = min(p['minutes'] for p in data['exact']['points'] if p['phase'] == 2)
+    errors, place = (min(p['minutes'] for p in data['exact']['points'] if p['phase'] == phase) for phase in (1, 2))
 
     plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 11, 'text.color': INK})
     fig, ax = plt.subplots(figsize=(9.6, 4.3))
     end = max(p['minutes'] for p in data['exact']['points'])
-    ax.axvspan(split, end, color='#f4f4f4', lw=0, zorder=0)
+    ax.axvspan(errors, place, color='#f4f4f4', lw=0, zorder=0)
+    ax.axvspan(place, end, color='#ebebeb', lw=0, zorder=0)
     for key, color, label in (('exact', EXACT, 'tested with exact sensors'),
                               ('with_errors', ERRORS, 'tested with camera, encoder and motor errors')):
         points = data[key]['points']
@@ -33,8 +34,8 @@ def main():
         points = [p for p, after in zip(points, points[1:] + [None]) if not after or after['minutes'] - p['minutes'] > 0.5]
         ax.plot([p['minutes'] for p in points], [100 * p['success'] for p in points], color=color, lw=2,
                 marker='o', ms=5.5, mec='white', mew=1.2, solid_capstyle='round', clip_on=False, zorder=3, label=label)
-    ax.text(0, 106, '1. Learn the pick, everything known exactly', color=SOFT)
-    ax.text(split, 106, '2. Train again, with errors', color=SOFT)
+    for start, text in ((0, '1. Everything known exactly'), (errors, '2. With errors'), (place, '3. One look, right place')):
+        ax.text(start, 106, text, color=SOFT)
     ax.legend(loc='lower left', bbox_to_anchor=(0.13, 0.03), frameon=False, labelcolor=INK)
 
     ax.set_xlim(0, end)

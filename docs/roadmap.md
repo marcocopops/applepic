@@ -1,7 +1,7 @@
 # Roadmap
 
 What is done and what comes next. Each milestone has a criterion checked headless; the full criteria are in
-[`ai-workflow/KICKOFF.md`](ai-workflow/KICKOFF.md). Design decisions D1 to D33 are in [`decisions.md`](decisions.md).
+[`ai-workflow/KICKOFF.md`](ai-workflow/KICKOFF.md). Design decisions D1 to D51 are in [`decisions.md`](decisions.md).
 
 ## Done
 
@@ -27,6 +27,8 @@ What is done and what comes next. Each milestone has a criterion checked headles
 
 ### Re-scoping (2026-11-01)
 Audit in [`ai-workflow/audit.md`](ai-workflow/audit.md). Roadmap rewritten around a real arm and gripper (M10 to M23), decision D21.
+Publication the same day: `LICENSE`, `.gitignore`, history scan; a personal email in old `package.xml`/`setup.py` versions was removed by a
+history rewrite the human approved.
 
 ### Second re-scoping (2026-12-26)
 SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a custom arm (M10 to M25), decision D22.
@@ -68,16 +70,46 @@ SO-101 arm and a grasping skill learned in Isaac Lab 3.0 instead of MoveIt and a
 - [x] **M21** Policy as a ROS 2 action `/pick`, apple attached only when both fingers touch it: at least 8 of 10 in the basket.
 - [x] **M22** Arm in the mission; the magic gripper and its use of ground truth are removed.
 
-### Perception
+### Robot to build (decision D34, before M23)
+- [x] **Layout** Three layouts compared, one chosen: `learning/reports/robot_layout.md`.
+- [x] **R1** New robot in Gazebo: chassis, wheels, crate, head and wrist cameras, front bumper; it drives and stays upright.
+  Tests with images, for the day the prototype is built: [`prototype-tests.md`](prototype-tests.md).
+- [x] **R2** Pick trained again on this robot, apple put in the crate (D35, trained again in R3): 89 % in the crate at the right place, all perturbations.
+- [x] **R3** `/pick` in Gazebo with the last look from the wrist camera (D37): 164 apples of 180 in the crate; 17 series of 18 reach 8 of 10.
+- [x] **R4** Mission on the new robot (D38): 3 runs of the default orchard, 83, 97 and 97 % unloaded, at most 1075 s simulated; seeds 7, 123 and 2024: 94, 88 and 94 %.
+
+### Realistic simulation (decision D39, before M23)
+- [x] **T1** Gazebo, the minimum: rolling resistance, apples all different, grass over the whole ring (`orchard_real.yaml`, D40). 51 of 60 picks (4 of 10 for the half-green apples), one mission 28/29.
+- [x] **T2** The gripper empties the crate, without knowing the true places; verdict on the design of the robot. Stopped at its time limit, finished by the full mission below (D41, D45, [`unload.md`](../learning/reports/unload.md)):
+  119 of 120 apples with glue in Gazebo, 106 of 120 by friction in Newton (9 cm apples slip); four camera poses see 97 % of them. Missing: a safer grasp, a detector for touching apples, the whole action with a pile.
+  Then, by friction, 120 of 120, and 115 of 120 with uneven apples, once the gripper stays upright (step 1 of [the full mission](ai-workflow/FULL_MISSION.md), D47).
+- [x] **T3** Second world with Newton and OVRTX, same ROS 2 topics as Gazebo.
+  - [x] **T3a** Go or no-go (D42): GO with ray traced images ([`sim_newton/`](../sim_newton/README.md)).
+  - [x] **T3b** Same robot, same ROS 2 topics, apples held by friction (D43): it drives, sees and picks, 60 of 60 in six series; same series in Gazebo 56 of 60.
+  - [x] **T3c** The mission in this world (D44): one tree 4 of 4; six trees 28 of 29 and 28 of 31, friction only (10 and 10 before the size test of the detector); with RTK GPS 26 of 32.
+  - [x] **T3d** The same missions played again gave 10 of 29 and 20 of 31: two faults corrected (D46), the camera leans with the robot, and a trunk could hold it. Then 22 of 29, 28 of 31, 27 of 32 (RTK GPS), a third faster;
+    26 of 29 when each place is seen from two directions (`looks:=2`, one run).
+    Series of six missions in Gazebo with RTK GPS (seeds 42, 7, 123): 163 of 184, median 91 %, **minimum 78 %, under the 80 % asked**. The 21 apples left are all half green; 138 of 138 for the other colors.
+
+### Full mission in the realistic world ([brief](ai-workflow/FULL_MISSION.md), before M23)
+- [x] **Step 1** Apples held by friction out of a full crate (D47). [x] **Step 2** Apples of the crate seen by the wrist camera (D48). [x] **Step 3** Crate emptied at the depot, apples in rows (D49).
+- [x] **Step 4** The whole mission, six trees, red apples, RTK GPS, the arm empties the crate: 28 of 29 (seed 42) and 30 of 31 (seed 7) on the area of the depot, one run each (D50).
+- [x] **Step 5** README with images of this world (D51). The publication (one commit on `main`, pushed by the human) follows its review.
+- Later: half-green apples, an apple close to a trunk that has no safe approach, a faster emptying (about half of the mission), several runs per seed, coarse GPS.
+
+### Perception (waits for the realistic world)
 - [ ] **M23** Auto-labelled dataset (at least 3000 images) and trap scenes (red non-apple objects, leaves, three lightings).
-- [ ] **M24** Learned detector with a permissive license compared with HSV; used only if it is better on the trap scenes.
+- [ ] **M24** Learned detector with a permissive license compared with HSV; used only if it is better on the trap scenes. It must see half-green apples: the red mask is what limits the missions today (D46).
 
 ### End of the simulated POC
 - [ ] **M25** Validation: 3 orchards x 3 runs with the learned arm skill, median at least 90 % of apples deposited.
 
 ## After the POC
+In simulation, not planned yet: while it empties the crate, the arm sorts the apples into a pile of good and a pile of bad ones, then sorts crates
+on the ground (D34).
+
 Physical prototype targeted for summer 2027, driven by the human:
 - **H1** Print and assemble an SO-101 follower arm; check it lifts a 250 g apple.
 - **H2** Run the ONNX policy on the real arm on a bench, with real apples and a simple wrist camera.
 - **H3** Fine-tune on the real arm with LeRobot HIL-SERL, driven with a gamepad.
-- **H4** Mount the arm on the physical base, with a Raspberry Pi 5 class computer.
+- **H4** Build the base of D34 and mount the arm on it, with a Raspberry Pi 5 class computer.

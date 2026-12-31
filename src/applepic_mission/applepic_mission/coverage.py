@@ -1,7 +1,7 @@
 """Pure-Python ground coverage of the camera around a tree (no rclpy).
 
-`camera_footprint` projects the (slightly shrunk) image corners onto the apple plane to get the
-ground polygon seen by the camera, in the base frame (x forward, y left). `CoverageGrid`
+`camera_footprint` gives the ground polygon seen by the camera, in the base frame (x forward, y left): the
+(slightly shrunk) image on the apple plane, between the front of the robot and a largest distance. `CoverageGrid`
 discretises the annulus around a trunk where apples can lie and records which cells the camera
 has looked at; the mission uses it to skip search points that would add nothing and to leave a
 tree once its ground has been seen.
@@ -9,47 +9,48 @@ tree once its ground has been seen.
 import math
 from dataclasses import dataclass
 
+from applepic_navigation.controller import wrap_angle
+
 
 @dataclass
 class CameraParams:
-    x: float = 0.35          # m, camera ahead of base_footprint (URDF camera_x)
-    z: float = 0.50          # m, camera height (URDF camera_z)
-    pitch: float = 0.85      # rad, tilted down (URDF camera_pitch)
-    hfov: float = 1.3        # rad
-    width: int = 640
-    height: int = 480
+    x: float = -0.095        # m, camera ahead of base_footprint (URDF camera_x)
+    z: float = 0.65          # m, camera height (URDF camera_z)
+    pitch: float = 0.4887    # rad, tilted down (URDF camera_pitch)
+    hfov: float = 1.78       # rad
+    width: int = 1280
+    height: int = 720
     plane_z: float = 0.04    # m, apple centre height
     margin: float = 0.85     # fraction of the image kept (blobs cut by the border are rejected)
-    # The arm base hides the bottom left corner: beyond the line from (-margin, hidden_v) to (hidden_u, margin),
-    # in image coordinates from -1 to 1 (u right, v down). None: nothing hidden.
-    hidden: tuple = (-0.59, 0.37)
+    near: float = 0.38       # m, ahead of base_footprint: closer, the folded arm and the crate hide the ground
+    far: float = 2.5         # m, from the camera. It sees the horizon: farther, a small tilt of the robot moves the apple too much
 
 
-def camera_footprint(cam=None):
+def camera_footprint(cam=None, arc_points=7):
     """Ground polygon [(x, y), ...] seen by the camera, in the base frame.
 
-    Order: far left, far right, near right, near left (two points if the arm hides this corner).
+    Order: far edge from left to right (an arc at `far` from the camera), near right, near left.
     """
     cam = cam or CameraParams()
-    th = math.tan(cam.hfov / 2.0)
-    tv = th * cam.height / cam.width
-    m = cam.margin
-    corners = [(-m, -m), (m, -m), (m, m)]   # image left/right, top/bottom
-    if cam.hidden and cam.hidden[0] > -m and cam.hidden[1] < m:
-        corners += [(cam.hidden[0], m), (-m, cam.hidden[1])]
-    else:
-        corners.append((-m, m))
-    cp, sp = math.cos(cam.pitch), math.sin(cam.pitch)
-    quad = []
-    for u, v in corners:
-        # Ray in camera_link (x forward, y left, z up), then pitched down about y.
-        rx, ry, rz = 1.0, -u * th, -v * tv
-        gx, gz = rx * cp + rz * sp, -rx * sp + rz * cp
-        if gz >= 0.0:
-            raise ValueError('image corner above the horizon: footprint unbounded')
-        t = (cam.z - cam.plane_z) / -gz
-        quad.append((cam.x + t * gx, t * ry))
-    return quad
+    side = cam.margin * math.tan(cam.hfov / 2.0)
+    height = cam.z - cam.plane_z
+    c, s = math.cos(cam.pitch), math.sin(cam.pitch)
+
+    def half_width(ahead):
+        """Of the ground in the image, `ahead` m from the camera: an image column is a straight line on the ground."""
+        return side * (ahead * c + height * s)
+    # Lowest row kept: the ground closer than this is below the image.
+    bottom = cam.margin * math.tan(cam.hfov / 2.0) * cam.height / cam.width
+    near = max(cam.near - cam.x, height * (c - bottom * s) / (s + bottom * c))
+    # The side of the image meets the far circle where ahead^2 + half_width(ahead)^2 = far^2.
+    qa, qb, qc = 1 + (side * c) ** 2, 2 * side ** 2 * c * s * height, (side * s * height) ** 2 - cam.far ** 2
+    corner = (-qb + math.sqrt(qb ** 2 - 4 * qa * qc)) / (2 * qa)
+    if corner <= near:
+        raise ValueError('nothing in view between near and far')
+    angle = math.atan2(half_width(corner), corner)
+    arc = [angle * (1 - 2 * i / (arc_points - 1)) for i in range(arc_points)]
+    return ([(cam.x + cam.far * math.cos(a), cam.far * math.sin(a)) for a in arc]
+            + [(cam.x + near, -half_width(near)), (cam.x + near, half_width(near))])
 
 
 def point_in_convex(poly, x, y):
@@ -67,10 +68,15 @@ def point_in_convex(poly, x, y):
 
 
 class CoverageGrid:
-    """Cells of the annulus r_min..r_max around `center`, marked once seen by the camera."""
+    """Cells of the annulus r_min..r_max around `center`, marked once seen by the camera.
+
+    With `looks` = 2, a cell must be seen from two directions at least `look_turn` rad apart: grass can hide an apple from
+    one side, and a half-green one may show its red on the other side only.
+    """
 
     def __init__(self, center, r_min=0.4, r_max=1.7, resolution=0.1, footprint=None,
-                 trunk_radius=0.15):
+                 trunk_radius=0.15, looks=1, look_turn=1.2):
+        self.looks, self.look_turn = looks, look_turn
         self.center = tuple(center)
         self.footprint = footprint or camera_footprint()
         self.trunk_radius = trunk_radius
@@ -84,7 +90,7 @@ class CoverageGrid:
                 x, y = i * resolution, j * resolution
                 if r_min <= math.hypot(x, y) <= r_max:
                     self.cells.append((cx + x, cy + y))
-        self.seen = [False] * len(self.cells)
+        self.bearings = [[] for _ in self.cells]      # of the camera, for each look that counts
 
     def visible(self, pose):
         """Indices of the cells inside the camera footprint at `pose` (x, y, yaw)."""
@@ -109,19 +115,30 @@ class CoverageGrid:
             out.append(k)
         return out
 
+    def _new_looks(self, pose):
+        """[(cell, bearing of the camera)] a view from `pose` would add."""
+        out = []
+        for k in self.visible(pose):
+            known = self.bearings[k]
+            if len(known) == self.looks:
+                continue
+            bearing = math.atan2(pose[1] - self.cells[k][1], pose[0] - self.cells[k][0])
+            if all(abs(wrap_angle(bearing - b)) >= self.look_turn for b in known):
+                out.append((k, bearing))
+        return out
+
     def gain(self, pose):
-        """Fraction of all cells that a view from `pose` would newly cover."""
-        return sum(1 for k in self.visible(pose) if not self.seen[k]) / len(self.cells)
+        """What a view from `pose` would add to `fraction`."""
+        return len(self._new_looks(pose)) / (self.looks * len(self.cells))
 
     def mark(self, pose):
-        """Record the view from `pose`; return the fraction of cells newly covered."""
-        new = 0
-        for k in self.visible(pose):
-            if not self.seen[k]:
-                self.seen[k] = True
-                new += 1
-        return new / len(self.cells)
+        """Record the view from `pose`; return what it adds to `fraction`."""
+        new = self._new_looks(pose)
+        for k, bearing in new:
+            self.bearings[k].append(bearing)
+        return len(new) / (self.looks * len(self.cells))
 
     @property
     def fraction(self):
-        return sum(self.seen) / len(self.cells)
+        """Part of the looks done (of the cells seen, with one look per cell)."""
+        return sum(map(len, self.bearings)) / (self.looks * len(self.cells))

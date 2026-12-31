@@ -90,9 +90,8 @@ def write_colliders(arm, meshes):
 
 
 def reference(arm):
-    """Link poses of the Isaac Lab arm in the robot frame, at the mount of M16, for random joint angles."""
+    """Link poses of the Isaac Lab arm in the robot frame, on the robot of the apple task, for random joint angles."""
     from applepic_learning.pick_apple.constants import ARM_ORIGIN, STOWED
-    from applepic_learning.reach import FORWARD
     from applepic_learning.so101 import JOINTS, LINKS
 
     rng = np.random.default_rng(20)
@@ -101,8 +100,8 @@ def reference(arm):
     return {
         'source': 'learning/scripts/m20_so101_model.py', 'joints': JOINTS, 'links': LINKS[1:], 'stowed': q[0].tolist(),
         'lower': arm.lower.round(6).tolist(), 'upper': arm.upper.round(6).tolist(), 'configurations': q.tolist(),
-        'positions': (position[:, 1:] @ FORWARD.T + np.array(ARM_ORIGIN)).round(6).tolist(),
-        'rotations': (FORWARD @ rotation[:, 1:]).round(6).tolist()}
+        'positions': (position[:, 1:] + np.array(ARM_ORIGIN)).round(6).tolist(),
+        'rotations': rotation[:, 1:].round(6).tolist()}
 
 
 def main():

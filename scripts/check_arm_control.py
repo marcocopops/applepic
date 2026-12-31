@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Send 5 joint targets to the arm and compare /joint_states with them; draw the camera footprint on an image.
+"""Move the arm through the places of a pick, compare /joint_states with the targets, save what both cameras see.
 
-Run by scripts/check_arm_control.sh, with the sim running. Writes artifacts/arm_control.json and
-artifacts/arm_stowed_view.png (image of the front camera, arm folded, footprint used by coverage.py in blue).
+Run by scripts/check_arm_control.sh, with the sim running. Writes artifacts/arm_control.json, and for each place
+artifacts/arm_<place>_{head,wrist}.png.
 """
 import json
 import math
@@ -16,44 +16,40 @@ from rclpy.parameter import Parameter
 from sensor_msgs.msg import Image, JointState
 from std_msgs.msg import Float64MultiArray
 
-from applepic_mission.coverage import CameraParams, camera_footprint
-
 JOINTS = ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']
-STOWED = [-1.815142, -0.214675, -1.331686, -0.256563, 0.0, 0.0]
-TARGETS = {   # poses of a pick recorded in Isaac Lab
-    'above the apple': [0.11, 0.43, 0.06, 0.67, 0.0, 1.08],
-    'lift': [0.46, 0.70, 0.30, 0.32, 0.0, 0.75],
-    'carry': [-0.37, -0.97, -0.33, -0.24, 1.68, 0.74],
-    'above the basket': [-0.26, -0.94, -1.32, -1.20, -1.63, 0.57],
-    'stowed': STOWED,
-}
+FOLDED = [-1.7959, -1.2933, -1.2654, -1.1502, 0.0942, 0.0]
+TARGETS = [   # free of collision between two lines: paths of learning/scripts/crate_arm.py, empty crate
+    ('above the pick zone', [-1.420, 0.639, 0.229, 0.739, -1.654, 1.134]),
+    ('in the pick zone', [-1.421, 0.977, 0.090, 0.541, -1.571, 1.134]),
+    ('up with an apple', [-1.420, 0.639, 0.229, 0.739, -1.654, 0.785]),
+    ('to the crate 1', [-0.308, -0.232, -0.251, 0.450, -1.346, 0.785]),
+    ('above the crate', [1.045, -0.332, 0.195, 1.484, 0.000, 0.785]),
+    ('back 1', [1.045, -0.332, 0.195, 1.484, 0.000, 1.134]),
+    ('folded once', [-1.796, -1.293, -1.265, -1.150, 0.094, 0.000]),
+    ('above an apple of the crate', [0.349, -0.100, -0.034, 1.523, 0.461, 1.134]),
+    ('in the crate', [0.356, -0.070, 0.300, 1.169, 0.524, 1.134]),
+    ('out of the crate', [0.349, -0.100, -0.034, 1.523, 0.461, 0.785]),
+    ('above the left pile', [0.595, -1.693, -1.585, -1.344, 2.356, 0.785]),
+    ('home 1', [0.595, -1.693, -1.585, -1.344, 2.356, 1.134]),
+    ('home 2', [-0.814, -1.342, -0.753, -0.913, 0.827, 0.321]),
+    ('folded', FOLDED),
+]
 TOLERANCE = math.radians(2.0)
-SETTLE = 4.0   # s, sim time given to each target
-
-
-def footprint_pixels():
-    cam = CameraParams()
-    f = (cam.width / 2) / math.tan(cam.hfov / 2)
-    c, s = math.cos(cam.pitch), math.sin(cam.pitch)
-    pixels = []
-    for x, y in camera_footprint(cam):
-        dx, dz = x - cam.x, cam.plane_z - cam.z
-        depth, up = dx * c - dz * s, dx * s + dz * c
-        pixels.append((cam.width / 2 - f * y / depth, cam.height / 2 - f * up / depth))
-    return np.array(pixels).round().astype(np.int32)
+MOVE = 2.0     # s, sim time of the straight joint line to each target
+SETTLE = 1.5   # s, then to settle
 
 
 def main():
     rclpy.init()
     node = rclpy.create_node('check_arm_control', parameter_overrides=[Parameter('use_sim_time', value=True)])
-    joints, images = {}, []
+    joints, images = {}, {}
 
     def on_joints(msg):
         joints.update(zip(msg.name, zip(msg.position, msg.velocity)))
 
     node.create_subscription(JointState, '/joint_states', on_joints, 10)
-    node.create_subscription(Image, '/camera/image_raw', lambda msg: images.append(msg) or images.__delitem__(
-        slice(0, -1)), 1)
+    for camera, topic in (('head', '/camera/image_raw'), ('wrist', '/wrist_camera/image_raw')):
+        node.create_subscription(Image, topic, lambda msg, camera=camera: images.update({camera: msg}), 1)
     commands = node.create_publisher(Float64MultiArray, '/arm_controller/commands', 1)
 
     def now():
@@ -71,35 +67,35 @@ def main():
     def errors(target):
         return [joints[name][0] - value for name, value in zip(JOINTS, target)]
 
-    spin(20.0, lambda: set(JOINTS) <= set(joints) and images and commands.get_subscription_count() > 0)
-    if not (set(JOINTS) <= set(joints) and images and commands.get_subscription_count()):
-        sys.exit(f'FAIL: joints {sorted(joints)}, images {len(images)}, '
+    spin(20.0, lambda: set(JOINTS) <= set(joints) and len(images) == 2 and commands.get_subscription_count() > 0)
+    if not (set(JOINTS) <= set(joints) and len(images) == 2 and commands.get_subscription_count()):
+        sys.exit(f'FAIL: joints {sorted(joints)}, cameras {sorted(images)}, '
                  f'controller {commands.get_subscription_count()}')
-    results = {'stowed at start': {'error_deg': [round(math.degrees(e), 2) for e in errors(STOWED)]}}
-    image = CvBridge().imgmsg_to_cv2(images[-1], desired_encoding='bgr8').copy()
-    cv2.polylines(image, [footprint_pixels()], True, (255, 0, 0), 1)
-    cv2.imwrite('artifacts/arm_stowed_view.png', image)
+    def save(name):
+        for camera, msg in images.items():
+            image = CvBridge().imgmsg_to_cv2(msg, desired_encoding='bgr8')
+            cv2.imwrite(f"artifacts/arm_{name.replace(' ', '_')}_{camera}.png", image)
 
-    passed = max(map(abs, errors(STOWED))) < TOLERANCE
-    for name, target in TARGETS.items():
+    results = {'folded at start': {'error_deg': [round(math.degrees(e), 2) for e in errors(FOLDED)]}}
+    passed = max(map(abs, errors(FOLDED))) < TOLERANCE
+    save('at_start')
+    previous = np.array(FOLDED)
+    for name, target in TARGETS:
         start = now()
-        settled = []
 
-        def reached():
-            if max(map(abs, errors(target))) > TOLERANCE:
-                settled.clear()
-            elif not settled:
-                settled.append(now() - start)
+        def ramp():
+            part = min((now() - start) / MOVE, 1.0)
+            commands.publish(Float64MultiArray(data=(previous + part * (np.array(target) - previous)).tolist()))
             return False
 
-        commands.publish(Float64MultiArray(data=target))
-        spin(SETTLE, reached)
+        spin(MOVE + SETTLE, ramp)
         error = errors(target)
         passed &= max(map(abs, error)) < TOLERANCE
-        results[name] = {'error_deg': [round(math.degrees(e), 2) for e in error],
-                         'time_s': round(settled[0], 2) if settled else None}
+        results[name] = {'error_deg': [round(math.degrees(e), 2) for e in error], 'sim_s': [round(start, 2), round(now(), 2)]}
+        save(name)
+        previous = np.array(target)
     for name, result in results.items():
-        print(f'{name:18s}', result)
+        print(f'{name:22s}', result)
     with open('artifacts/arm_control.json', 'w') as f:
         json.dump({'joints': JOINTS, 'tolerance_deg': 2.0, 'passed': bool(passed), 'targets': results}, f, indent=2)
     print('PASS' if passed else 'FAIL')

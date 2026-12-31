@@ -10,9 +10,9 @@
   <!-- ST3215 servo, 12 V: stall torque [N m] and no-load speed [rad/s] -->
   <xacro:property name="servo_torque" value="2.94"/>
   <xacro:property name="servo_speed" value="4.7"/>
-  <!-- Folded pose [rad] of learning/applepic_learning/pick_apple/constants.py: out of the front camera image -->
-  <xacro:property name="stowed" value="${dict(shoulder_pan=-1.815142, shoulder_lift=-0.214675, elbow_flex=-1.331686,
-                                              wrist_flex=-0.256563, wrist_roll=0.0, gripper=0.0)}"/>
+  <!-- Folded pose [rad], above a full crate (learning/scripts/robot_layout.py): 2 cm from the apples and the cabin, behind the bumper -->
+  <xacro:property name="stowed" value="${dict(shoulder_pan=-1.7959, shoulder_lift=-1.2933, elbow_flex=-1.2654,
+                                              wrist_flex=-1.1502, wrist_roll=0.0942, gripper=0.0)}"/>
 
   <material name="arm_white"><color rgba="0.85 0.85 0.85 1"/></material>
   <material name="servo_black"><color rgba="0.1 0.1 0.1 1"/></material>
@@ -73,11 +73,11 @@
   </xacro:macro>
 
   <!-- Arm fixed to `parent`; `xyz` is the origin of the base link, 2.4 mm above its mounting face -->
-  <xacro:macro name="so101" params="parent xyz">
+  <xacro:macro name="so101" params="parent xyz rpy:='0 0 0'">
     <joint name="arm_mount_joint" type="fixed">
       <parent link="${parent}"/>
       <child link="arm_base_link"/>
-      <origin xyz="${xyz}"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
     </joint>
     <xacro:so101_link name="arm_base" mass="0.147" com="0.0137179 -5.19711e-05 0.0334843">
       <inertia ixx="0.000114686" ixy="-4.59787e-07" ixz="4.97151e-06" iyy="0.000136117" iyz="9.75275e-08" izz="0.000130364"/>

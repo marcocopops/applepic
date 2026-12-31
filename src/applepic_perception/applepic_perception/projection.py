@@ -20,6 +20,14 @@ def quaternion_to_matrix(x, y, z, w) -> np.ndarray:
     ])
 
 
+def tilt_matrix(x, y, z, w) -> np.ndarray:
+    """Pitch and roll of a body from its orientation (x, y, z, w), as a rotation matrix; the heading is left out."""
+    R = quaternion_to_matrix(x, y, z, w)
+    yaw = np.arctan2(R[1, 0], R[0, 0])
+    c, s = np.cos(yaw), np.sin(yaw)
+    return np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]) @ R
+
+
 def pixel_to_ray(u, v, K) -> np.ndarray:
     """Direction (unnormalized, z = 1) in the optical frame of the ray through pixel (u, v)."""
     K = np.asarray(K, dtype=float).reshape(3, 3)
@@ -44,6 +52,23 @@ def project_pixel_to_plane(u, v, K, R, t, plane_z=0.0, max_range=None):
     if max_range is not None and np.hypot(hit[0] - t[0], hit[1] - t[1]) > max_range:
         return None
     return float(hit[0]), float(hit[1])
+
+
+def width_on_plane(u, v, radius, K, R, t, plane_z=0.0):
+    """Width [m] of a spot of `radius` pixels around (u, v) if it lies on the plane z = plane_z (0.0 above the horizon)."""
+    ray = pixel_to_ray(u, v, K)
+    down = (np.asarray(R, dtype=float) @ ray)[2]
+    depth = (plane_z - t[2]) / down if abs(down) > 1e-9 else 0.0        # along the axis of the camera
+    return max(0.0, 2 * radius * depth / K[0])
+
+
+def ray_hits_box(d, t, low, high):
+    """True if the half-line from t along d goes through the box low..high (same frame)."""
+    d, t = np.asarray(d, dtype=float), np.asarray(t, dtype=float)
+    d = np.where(np.abs(d) < 1e-12, 1e-12, d)
+    a, b = (np.asarray(low) - t) / d, (np.asarray(high) - t) / d
+    enter, leave = np.minimum(a, b).max(), np.maximum(a, b).min()
+    return bool(leave >= max(enter, 0.0))
 
 
 def project_point_to_pixel(p_world, K, R, t):

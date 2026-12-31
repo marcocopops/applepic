@@ -1,72 +1,56 @@
 #!/usr/bin/env python3
-"""Turn recorded frames into the README visuals of docs/media/.
+"""Turn rendered pictures into the README visuals of docs/media/.
 
 Sources (artifacts/, not committed):
-  --raw       scripts/record_media.py: the mission in Gazebo
+  --shots     sim_newton/scripts/readme_shots.py: one mission in the realistic world, rendered from the log of its poses
+  --run       output folder of that mission (scripts/e2e_mission.sh): what the arm believed about its crate
   --learning  learning/scripts/readme_media.py film and crowd: the arm during its training
 Writes:
-  demo.gif      one trip: drive, pick, next apples, unload
-  see.gif       what the robot's camera sees, with the detections
-  pick.gif      one pick by the arm, close view
-  learning.gif  the arm at four stages of its training, side by side
-  overview.jpg  whole orchard
-  crowd.jpg     many robots practising at the same time
+  demo.webp      one trip: drive, pick, next apples, empty the crate
+  see.jpg        what the head camera sees, with the detections
+  pick.webp      one pick by the arm, close view
+  empty.webp     one apple taken out of the crate and put down, close view
+  crate_view.jpg the crate seen by the wrist camera, with the apples the robot believes in
+  learning.webp  the arm at four stages of its training, side by side
+  crowd.jpg      many robots practising at the same time
 
-Usage: scripts/make_media.py [--raw artifacts/media_raw] [--learning artifacts/media_raw/learning] [--only demo.gif ...]
+Usage: scripts/make_media.py [--shots <folder>] [--run <OUT>] [--learning <folder>] [--only demo.webp ...]
+The other images: scripts/plot_e2e.py --simple (search.png), scripts/plot_learning.py, scripts/gazebo_twin.py (the pair of images).
 """
 import argparse
-import bisect
 import json
 import os
 import sys
 
+import cv2
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-FPS = 12.5            # GIF delays are multiples of 10 ms: 80 ms
-STAGES = {'0000': 'untrained', '0100': '5 min', '0150': '7 min', '1697': '83 min'}   # iteration: training time
+FPS = 12.5
+STAGES = {'0000': 'untrained', '0150': '8 min', '0200': '10 min', '1897': '95 min'}   # iteration: training time
+# Parts of demo.webp: shot, text, camera of the robot shown in a corner, and which corner (the robot is not under it)
+TRIP = (('leave', 'Drive to the first tree', 'head', 'right'), ('pick', 'Pick with the learned skill', 'wrist', 'right'),
+        ('tree1', 'Around the tree, until every apple seen is picked', 'head', 'left'), ('tree2', 'Next tree', 'head', 'left'),
+        ('tree3', 'Third tree: the crate is full with ten apples', 'head', 'left'), ('arrive', 'Back to the depot', 'head', 'left'),
+        ('empty', 'The arm empties the crate, with its own camera', 'wrist', 'left'), ('rows', 'One apple at a time, in rows', 'wrist', 'left'))
 
 
-class Recording:
-    def __init__(self, raw):
-        self.raw, self.stats = raw, []
-        with open(os.path.join(raw, 'events.jsonl'), encoding='utf-8') as f:
-            for line in f:
-                event = json.loads(line)
-                if event['kind'] == 'stats':
-                    self.stats.append(event)
-        self.times = [s['t'] for s in self.stats]
-        self.frames = {}
+class Shot:
+    """The pictures of one shot, and what readme_shots.py wrote about them."""
 
-    def at(self, t):
-        i = bisect.bisect_right(self.times, t) - 1
-        return self.stats[i] if i >= 0 else {}
+    def __init__(self, folder):
+        self.folder = folder
+        with open(os.path.join(folder, 'shot.json'), encoding='utf-8') as f:
+            self.about = json.load(f)
+        self.rows = self.about['pictures']
 
-    def camera(self, name):
-        if name not in self.frames:
-            folder = os.path.join(self.raw, name)
-            self.frames[name] = sorted((int(f[:-4]) / 1000, os.path.join(folder, f)) for f in os.listdir(folder))
-        return self.frames[name]
+    def __len__(self):
+        return len(self.rows)
 
-    def image(self, name, t):
-        frames = self.camera(name)
-        i = bisect.bisect_left(frames, (t, ''))
-        near = min(frames[max(0, i - 1):i + 1], key=lambda f: abs(f[0] - t))
-        return Image.open(near[1]).convert('RGB')
-
-    def picks(self):
-        """(start, end) of each pick, from the frames of the arm camera (saved during picks only)."""
-        times = [t for t, _ in self.camera('arm')]
-        starts = [times[0]] + [b for a, b in zip(times, times[1:]) if b - a > 1.0]
-        ends = [a for a, b in zip(times, times[1:]) if b - a > 1.0] + [times[-1]]
-        return list(zip(starts, ends))
-
-    def state(self, name):
-        """(start, end) of the first time the mission is in this state."""
-        i = next(i for i, s in enumerate(self.stats) if s['state'] == name)
-        j = next((j for j in range(i, len(self.stats)) if self.stats[j]['state'] != name), len(self.stats) - 1)
-        return self.times[i], self.times[j]
+    def image(self, view, k):
+        return Image.open(os.path.join(self.folder, f'{view}_{k:04d}.jpg')).convert('RGB')
 
 
 def fit(img, size):
@@ -91,69 +75,59 @@ def label(img, left, right='', size=15):
     return out
 
 
-def inset(img, small, width):
+def inset(img, small, width, side='right'):
     small = small.resize((width, round(small.height * width / small.width)), Image.LANCZOS)
     out = img.copy()
-    x, y = out.width - width - 10, 10
+    x, y = out.width - width - 10 if side == 'right' else 10, 10
     ImageDraw.Draw(out).rectangle((x - 2, y - 2, x + small.width + 1, y + small.height + 1), fill='white')
     out.paste(small, (x, y))
     return out
 
 
-def write_gif(frames, path, fps=FPS, colors=128, hold=0):
-    """One palette for all frames, from a mosaic of frames plus apple reds (rare pixels the quantizer would merge)."""
-    tiles = frames[::max(1, len(frames) // 12)][:12]
-    w, h = frames[0].size
-    mosaic = Image.new('RGB', (w * len(tiles), h + 40))
-    for i, tile in enumerate(tiles):
-        mosaic.paste(tile, (i * w, 0))
-    for i, red in enumerate(((200, 30, 30), (150, 20, 20), (230, 60, 50), (110, 15, 15))):
-        mosaic.paste(red, (i * 60, h, i * 60 + 60, h + 40))
-    palette = mosaic.quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
-    frames = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
+def still(frames, threshold=7.0):
+    """The noise of the renderer removed where nothing moves (camera that does not move): such places cost nothing in the file."""
+    out, shown, smooth = [], None, None
+    for frame in frames:
+        now = np.asarray(frame)
+        soft = cv2.GaussianBlur(now.astype(np.float32), (0, 0), 2.0)
+        if shown is None:
+            shown, smooth = now.copy(), soft
+        else:
+            change = (np.abs(soft - smooth).max(-1) > threshold).astype(np.uint8)
+            change = cv2.dilate(cv2.morphologyEx(change, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)), np.ones((11, 11), np.uint8)) > 0
+            shown, smooth = np.where(change[..., None], now, shown), np.where(change[..., None], soft, smooth)
+        out.append(Image.fromarray(shown))
+    return out
+
+
+def write_webp(frames, path, fps=FPS, quality=60, hold=0):
+    """Animated WebP: plays in a README like a GIF, all colors, several times lighter."""
     delays = [int(1000 / fps)] * len(frames)
     delays[-1] += hold
-    frames[0].save(path, save_all=True, append_images=frames[1:], duration=delays, loop=0, optimize=True)
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=delays, loop=0, quality=quality, method=4,
+                   kmin=299, kmax=300)          # few key frames: only what moves is stored
 
 
-def span(start, end, speed):
-    """Simulated times shown between `start` and `end` at `speed` times real time."""
-    step = speed / FPS
-    return [start + i * step for i in range(max(1, int((end - start) / step)))]
+def demo(args):
+    size, out = (720, 405), []
+    for name, text, camera, side in TRIP:
+        shot = Shot(os.path.join(args.shots, name))
+        frames = still([fit(shot.image('film', k), size) for k in range(len(shot))])
+        corner = still([shot.image(camera, k).resize((168, 126) if camera == 'wrist' else (200, 112), Image.LANCZOS) for k in range(len(shot))])
+        for frame, small, row in zip(frames, corner, shot.rows):
+            count = f"at the depot {row['laid']}" if name in ('empty', 'rows') else f"crate {row['crate']}"
+            out.append(label(inset(frame, small, small.width, side), text, f"{count}   x{shot.about['speed']:g}", 14))
+    return out, dict(quality=args.quality, hold=2500)
 
 
-def demo(rec, _args):
-    size = (640, 480)
-    picks = rec.picks()
-    back, unload = rec.state('GOTO_BASE'), rec.state('UNLOAD')
-    out = []
-
-    def chase(times, text, speed):
-        for t in times:
-            img = inset(fit(rec.image('chase', t), size), rec.image('robot', t), 190)
-            out.append(label(img, text, f"basket {rec.at(t)['picked'] - rec.at(t)['unloaded']}   x{speed:g}"))
-
-    begin = rec.times[0] + 1
-    chase(span(begin, picks[0][0], 6), 'Drive around the tree, look for apples', 6)
-    for t in span(*picks[0], 2.5):
-        out.append(label(fit(rec.image('arm', t), size), 'Pick with the learned skill', 'x2.5'))
-    chase(span(picks[0][1], back[0], 16), 'Next apples, until the basket is full', 16)
-    for t in span(unload[0] - 4, unload[1] + 1, 4):
-        out.append(label(fit(rec.image('depot', t), size), 'Unload at the depot', 'x4'))
-    return out, {'hold': 800}
+def close_view(name, box=(0, 0, 1280, 720)):
+    def make(args):
+        shot = Shot(os.path.join(args.shots, name))
+        return still([fit(shot.image('film', k).crop(box), (480, 320)) for k in range(len(shot))]), dict(quality=args.quality, hold=600)
+    return make
 
 
-def see(rec, args):
-    times = span(*args.see, 1.5)
-    return [rec.image('robot', t).resize((400, 300), Image.LANCZOS) for t in times], {}
-
-
-def pick(rec, args):
-    start, end = rec.picks()[args.pick]
-    return [fit(rec.image('arm', t), (400, 300)) for t in span(start, end, 1.5)], {}
-
-
-def learning(_rec, args):
+def learning(args):
     panels = {}
     for stage in STAGES:
         folder = os.path.join(args.learning, stage)
@@ -168,38 +142,89 @@ def learning(_rec, args):
         for i, (tile, stage) in enumerate(zip(tiles, STAGES)):
             img.paste(label(fit(tile, (width, height)), STAGES[stage], 'picked' if done[i] else ''), (i * (width + 6), 0))
         out.append(img)
-    return out, {'fps': 10 * args.learning_speed, 'hold': 800}
+    return out, dict(fps=10 * args.learning_speed, hold=800, quality=60)
+
+
+def see(args):
+    """The detector of the robot on one picture of its head camera, with the places it computes, seen from the robot."""
+    sys.path[:0] = [os.path.join(ROOT, 'src/applepic_perception')]
+    from applepic_perception import detector
+    from applepic_perception.projection import pixel_to_ray, project_pixel_to_plane, ray_hits_box, width_on_plane
+    shot = Shot(os.path.join(args.shots, 'stills'))
+    k = int(np.argmin([abs(r['t'] - args.see) for r in shot.rows]))
+    picture, row = np.asarray(shot.image('head', k))[..., ::-1].copy(), shot.rows[k]
+    height, width = picture.shape[:2]
+    f = width / 2 / np.tan(1.780 / 2)                           # lens of the head camera, applepic.urdf.xacro
+    lens = [f, 0, width / 2, 0, f, height / 2, 0, 0, 1]
+    base, head = np.array(row['base']), np.array(row['head'])
+    camera = np.linalg.inv(base) @ head                         # the robot knows how it leans (IMU): everything in its own frame
+    out = Image.fromarray(picture[..., ::-1])
+    draw, font = ImageDraw.Draw(out), ImageFont.truetype(FONT, 27)
+    for d in detector.detect_apples(picture):
+        if ray_hits_box(camera[:3, :3] @ pixel_to_ray(d.u, d.v, lens), camera[:3, 3], (-0.24, -0.25, 0.15), (0.15, 0.25, 0.26)):
+            continue
+        if width_on_plane(d.u, d.v, d.radius, lens, camera[:3, :3], camera[:3, 3], 0.04) < 0.03:
+            continue
+        spot = project_pixel_to_plane(d.u, d.v, lens, camera[:3, :3], camera[:3, 3], plane_z=0.04, max_range=3.0)
+        if spot is None:
+            continue
+        r = d.radius + 7
+        draw.ellipse((d.u - r, d.v - r, d.u + r, d.v + r), outline=(0, 230, 255), width=4)
+        draw.text((d.u + r + 6, d.v), f'{np.hypot(*spot[:2]):.1f} m', font=font, fill='white', stroke_width=3, stroke_fill='black', anchor='lm')
+    return out.crop((0, 60, 880, 720)).resize((800, 600), Image.LANCZOS)        # same shape as search.png
+
+
+def crate_view(args):
+    """One look of the wrist camera into the full crate, and the outlines of the apples the robot believed in at that time (unload.jsonl)."""
+    sys.path[:0] = [os.path.join(ROOT, 'src/applepic_skills')]
+    from applepic_skills import crate_view as cv
+    shot = Shot(os.path.join(args.shots, 'stills'))
+    k = int(np.argmin([abs(r['t'] - args.look) for r in shot.rows]))
+    with open(os.path.join(args.run, 'unload', 'unload.jsonl'), encoding='utf-8') as f:
+        believed = np.array(next(r for r in map(json.loads, f) if r['t'] > args.look)['seen'])
+    with open(os.path.join(args.shots, 'applepic.urdf'), encoding='utf-8') as f:
+        crate = cv.Crate(f.read())
+    row, picture = shot.rows[k], np.asarray(shot.image('wrist', k))[..., ::-1].copy()
+    height, width = picture.shape[:2]
+    focal = width / 2 / np.tan(1.313 / 2)                       # lens of the wrist camera
+    view = cv.View(crate, picture, np.linalg.inv(np.array(row['base'])) @ np.array(row['wrist']), (focal, focal, width / 2, height / 2))
+    back = np.linalg.inv(crate.pose)
+    spheres = np.column_stack([believed[:, :3] @ back[:3, :3].T + back[:3, 3], believed[:, 3] / 2])
+    points, _, _, seen = view.outline(spheres)
+    for line, there in zip(points, seen):
+        if there:
+            cv2.polylines(picture, [np.round(line * cv.SCALE * 8).astype(int)], True, (255, 230, 0), 3, cv2.LINE_AA, 3)
+    return Image.fromarray(picture[..., ::-1])
+
+
+def crowd(args):
+    return Image.open(os.path.join(args.learning, 'crowd.jpg')).crop((0, 110, 1600, 640)).resize((1200, 398), Image.LANCZOS)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--raw', default=os.path.join(ROOT, 'artifacts/media_raw'))
+    ap.add_argument('--shots', default=os.path.join(ROOT, 'artifacts/readme/shots'))
+    ap.add_argument('--run', default=os.path.join(ROOT, 'artifacts/full_mission/step4/seed42'))
     ap.add_argument('--learning', default=os.path.join(ROOT, 'artifacts/media_raw/learning'))
     ap.add_argument('--out', default=os.path.join(ROOT, 'docs/media'))
     ap.add_argument('--only', nargs='+', help='names of the files to make')
-    ap.add_argument('--pick', type=int, default=0, help='number of the pick shown in pick.gif')
-    ap.add_argument('--see', type=float, nargs=2, default=(74.5, 82.0), help='simulated times shown in see.gif')
-    ap.add_argument('--overview-t', type=float, default=12.0, help='simulated time of overview.jpg')
-    ap.add_argument('--learning-speed', type=float, default=1.25, help='learning.gif, times real time')
+    ap.add_argument('--see', type=float, default=207.0, help='simulated time of see.jpg, one of the stills')
+    ap.add_argument('--look', type=float, default=462.0, help='simulated time of crate_view.jpg, one of the stills')
+    ap.add_argument('--quality', type=int, default=42, help='of the films of the realistic world')
+    ap.add_argument('--learning-speed', type=float, default=1.25, help='learning.webp, times real time')
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
-    makers = {'demo.gif': demo, 'see.gif': see, 'pick.gif': pick, 'learning.gif': learning}
-    names = args.only or [*makers, 'overview.jpg', 'crowd.jpg']
-    rec = Recording(args.raw) if set(names) - {'learning.gif', 'crowd.jpg'} else None
-    for name in names:
+    films = {'demo.webp': demo, 'pick.webp': close_view('pick'), 'empty.webp': close_view('empty', (50, 105, 790, 598)), 'learning.webp': learning}
+    stills = {'see.jpg': see, 'crate_view.jpg': crate_view, 'crowd.jpg': crowd}
+    for name in args.only or [*films, *stills]:
         path = os.path.join(args.out, name)
-        if name == 'overview.jpg':
-            rec.image('overview', args.overview_t).crop((150, 20, 1450, 750)).resize(
-                (1200, 674), Image.LANCZOS).save(path, quality=88, optimize=True)
-            frames = [None]
-        elif name == 'crowd.jpg':
-            Image.open(os.path.join(args.learning, name)).crop((0, 110, 1600, 640)).resize(
-                (1200, 398), Image.LANCZOS).save(path, quality=88, optimize=True)
-            frames = [None]
+        if name in films:
+            frames, options = films[name](args)
+            write_webp(frames, path, **options)
+            print(f'{name}: {len(frames)} pictures, {len(frames) / options.get("fps", FPS):.0f} s, {os.path.getsize(path) / 1024:.0f} KB', flush=True)
         else:
-            frames, options = makers[name](rec, args)
-            write_gif(frames, path, **options)
-        print(f'{name}: {len(frames)} frames, {os.path.getsize(path) / 1024:.0f} KB')
+            stills[name](args).save(path, quality=86, optimize=True)
+            print(f'{name}: {os.path.getsize(path) / 1024:.0f} KB', flush=True)
     return 0
 
 
